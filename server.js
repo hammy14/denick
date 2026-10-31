@@ -8,7 +8,7 @@ import cors from 'cors'
 import dotenv from 'dotenv'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
-import { requireAuth } from './routes/_helpers.js'
+import { requireAuth, requireAdmin } from './routes/_helpers.js'
 import { createLogger, requestLogger, errorLogger } from './routes/logger.js'
 import { cacheMiddleware, deduplicationMiddleware, getCacheStats } from './routes/caching.js'
 import { errorHandler, asyncHandler, ValidationError, AuthenticationError, AuthorizationError, NotFoundError } from './routes/errorHandler.js'
@@ -116,7 +116,27 @@ const app = express()
 
 // ── Middleware ─────────────────────────────────────────────────────────────────
 app.use(compression({ level: 6, threshold: 1024, filter: (req, res) => req.headers['x-no-compression'] ? false : compression.filter(req, res) }))
-app.use(helmet({ contentSecurityPolicy: false, crossOriginEmbedderPolicy: false }))
+// Content Security Policy — enabled in report-only mode first so violations are
+// surfaced (browser console / report-uri) without breaking the app. Once the
+// reports are clean, flip reportOnly to false to enforce.
+const CSP_CONNECT = ["'self'", ...(process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean)]
+app.use(helmet({
+  contentSecurityPolicy: {
+    reportOnly: true,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"], // app uses inline styles (see task 2103)
+      imgSrc: ["'self'", 'data:', 'https:'],
+      connectSrc: CSP_CONNECT,
+      fontSrc: ["'self'", 'data:'],
+      objectSrc: ["'none'"],
+      frameAncestors: ["'self'"],
+      baseUri: ["'self'"],
+    },
+  },
+  crossOriginEmbedderPolicy: false,
+}))
 app.use(requestLogger(logger))
 
 // ── CORS Configuration ────────────────────────────────────────────────────────
@@ -323,8 +343,13 @@ app.use('/api/v2/tcg', createTCGAggregationRoutes())
 app.use('/', sitemapRoutes(pools))
 app.use('/', seoRoutes())
 
-// Pool health check (no auth — useful for monitoring)
+// Public liveness check — no auth, minimal payload (no DB names / pool internals)
 app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, uptime: Math.floor(process.uptime()) })
+})
+
+// Detailed pool health — admin only (exposes DB names and pool internals)
+app.get('/api/health/detailed', requireAdmin, (_req, res) => {
   const status = DB_LIST.map(db => {
     const p = pools[db]?.pool || pools[db]
     return {

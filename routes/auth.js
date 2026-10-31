@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
-import { vStr, vEmail, vEnum, vInt, requireAuth, requireAdmin, JWT_SECRET, JWT_EXPIRES, sendError } from './_helpers.js'
+import { vStr, vEmail, vEnum, vInt, requireAuth, requireAdmin, JWT_SECRET, JWT_EXPIRES, sendError, validatePassword, bcryptCost } from './_helpers.js'
 
 const PLANS = ['explorer', 'collector', 'premier', 'elite']
 
@@ -70,8 +70,10 @@ export default function authRoutes(pools) {
     const owner    = vStr(req.body.owner ?? req.body.name, 100)
     const site_id  = req.body.site_id ? vInt(req.body.site_id, 1) : null
     if (!email || !password) return res.status(400).json({ error: 'Valid email and password required' })
+    const pwErr = validatePassword(password)
+    if (pwErr) return res.status(400).json({ error: pwErr })
     try {
-      const hash = await bcrypt.hash(password, 10)
+      const hash = await bcrypt.hash(password, bcryptCost())
       const dbRole = role === 'admin' ? 'Admin' : 'Standard'
       await db().query('INSERT INTO users (email, password_hash, display_name, full_name, role, plan, site_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [email, hash, name || owner || '', owner || name || '', dbRole, plan, site_id])
       res.json({ ok: true })
@@ -90,10 +92,14 @@ export default function authRoutes(pools) {
     const owner    = vStr(req.body.owner ?? req.body.name, 100)
     const site_id  = req.body.site_id !== undefined ? (req.body.site_id ? vInt(req.body.site_id, 1) : null) : undefined
     if (!email) return res.status(400).json({ error: 'Valid email required' })
+    if (password) {
+      const pwErr = validatePassword(password)
+      if (pwErr) return res.status(400).json({ error: pwErr })
+    }
     try {
       const dbRole = role === 'admin' ? 'Admin' : 'Standard'
       if (password) {
-        const hash = await bcrypt.hash(password, 10)
+        const hash = await bcrypt.hash(password, bcryptCost())
         await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, password_hash=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, hash, site_id, id])
       } else {
         await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, site_id, id])
@@ -151,9 +157,10 @@ export default function authRoutes(pools) {
   // Password Reset
   r.put('/auth/reset-password', requireAuth, async (req, res) => {
     const password = vStr(req.body.password, 128, true)
-    if (!password || password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
+    const pwErr = validatePassword(password)
+    if (pwErr) return res.status(400).json({ error: pwErr })
     try {
-      const hash = await bcrypt.hash(password, 10)
+      const hash = await bcrypt.hash(password, bcryptCost())
       await db().query('UPDATE users SET password_hash=?, must_reset_password=0 WHERE id=?', [hash, req.user.id])
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }

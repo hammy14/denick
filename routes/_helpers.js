@@ -40,6 +40,22 @@ export function vEnum(val, allowed) {
   return allowed.includes(val) ? val : null
 }
 
+// Password policy: min 8 chars, at least one letter and one number.
+// Returns null if valid, or an error message string if invalid.
+export function validatePassword(val) {
+  const s = String(val ?? '')
+  if (s.length < 8) return 'Password must be at least 8 characters'
+  if (!/[A-Za-z]/.test(s)) return 'Password must contain at least one letter'
+  if (!/[0-9]/.test(s)) return 'Password must contain at least one number'
+  return null
+}
+
+// Configurable bcrypt cost (rounds). Raise over time as hardware improves.
+export function bcryptCost() {
+  const n = parseInt(process.env.BCRYPT_COST)
+  return Number.isInteger(n) && n >= 10 && n <= 15 ? n : 12
+}
+
 // ── Pool resolution ─────────────────────────────────────────────────────────────
 // Pools are keyed by the full database name (e.g. 'tex7275_Auth'). Some route
 // modules historically referenced short or incorrect keys (e.g. 'Auth',
