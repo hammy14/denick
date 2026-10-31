@@ -2,7 +2,14 @@
 .env
 .env.local
 .env.*.local
+.env.development
 .env.production
+!.env.example
+!.env.production.example
+!.env.development.example
+
+# IDE / Tool config
+.amazonq/
 
 # Dependencies
 node_modules/
@@ -46,3 +53,7 @@ temp/
 # Cache
 .cache/
 .eslintcache
+
+# Archived status/summary docs relocated out of the repo root (task 2103).
+# These were untracked historical dumps; keep them off the root and out of git.
+docs/archive/
