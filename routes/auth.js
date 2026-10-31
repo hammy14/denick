@@ -3,27 +3,33 @@ import bcrypt from 'bcrypt'
 import jwt from 'jsonwebtoken'
 import { vStr, vEmail, vEnum, vInt, requireAuth, requireAdmin, JWT_SECRET, JWT_EXPIRES, sendError } from './_helpers.js'
 
+const PLANS = ['explorer', 'collector', 'premier', 'elite']
+
 export default function authRoutes(pools) {
   const r = Router()
+  const db = () => pools['tex7275_Auth']
 
   r.post('/auth/login', async (req, res) => {
-    const email    = vEmail(req.body.email)
-    const password = vStr(req.body.password, 128, true)
-    if (!email || !password) return res.status(400).json({ error: 'Valid email and password required' })
     try {
+      const email    = vEmail(req?.body?.email)
+      const password = vStr(req?.body?.password, 128, true)
+      if (!email || !password) return res.status(400).json({ error: 'Valid email and password required' })
       const [[users]] = await Promise.all([
-        pools['Auth'].query('SELECT * FROM users WHERE email = ? LIMIT 1', [email])
+        db().query('SELECT * FROM users WHERE email = ? LIMIT 1', [email])
       ])
       const user = users[0]
       if (!user) return res.status(401).json({ error: 'Invalid email or password' })
       const match = await bcrypt.compare(password, user.password_hash)
       if (!match) return res.status(401).json({ error: 'Invalid email or password' })
-      const role = user.role === 'Admin' ? 'admin' : 'user'
+      // App-level role vocabulary: 'admin' (full access) or 'viewer' (read-only).
+      // The DB stores 'Admin'/'Standard'; Standard maps to the read-only viewer tier.
+      const role = user.role === 'Admin' ? 'admin' : 'viewer'
       const payload = {
         id: user.id,
         name: user.display_name || user.full_name || user.email,
         email: user.email,
         role,
+        plan: PLANS.includes(user.plan) ? user.plan : 'explorer',
         owner: user.display_name || user.full_name || '',
         mustResetPassword: !!user.must_reset_password
       }
@@ -36,15 +42,16 @@ export default function authRoutes(pools) {
 
   r.get('/auth/users', requireAdmin, async (req, res) => {
     try {
-      const site_id = req.query.site_id
+      const site_id = req?.query?.site_id
       const where = site_id ? 'WHERE site_id = ?' : ''
       const params = site_id ? [site_id] : []
-      const [users] = await pools['Auth'].query(`SELECT id, email, display_name, full_name, role, must_reset_password, site_id, created_at FROM users ${where} ORDER BY created_at DESC`, params)
+      const [users] = await db().query(`SELECT id, email, display_name, full_name, role, plan, must_reset_password, site_id, created_at FROM users ${where} ORDER BY created_at DESC`, params)
       res.json(users.map(u => ({
         id: u.id,
         name: u.display_name || u.full_name || u.email,
         email: u.email,
-        role: u.role === 'Admin' ? 'admin' : 'user',
+        role: u.role === 'Admin' ? 'admin' : 'viewer',
+        plan: PLANS.includes(u.plan) ? u.plan : 'explorer',
         owner: u.display_name || u.full_name || '',
         mustResetPassword: !!u.must_reset_password,
         site_id: u.site_id
@@ -58,14 +65,15 @@ export default function authRoutes(pools) {
     const name     = vStr(req.body.name ?? req.body.owner, 100)
     const email    = vEmail(req.body.email)
     const password = vStr(req.body.password, 128, true)
-    const role     = vEnum(req.body.role, ['admin', 'user']) ?? 'user'
+    const role     = vEnum(req.body.role, ['admin', 'viewer', 'user']) ?? 'viewer'
+    const plan     = vEnum(req.body.plan, PLANS) ?? 'explorer'
     const owner    = vStr(req.body.owner ?? req.body.name, 100)
     const site_id  = req.body.site_id ? vInt(req.body.site_id, 1) : null
     if (!email || !password) return res.status(400).json({ error: 'Valid email and password required' })
     try {
       const hash = await bcrypt.hash(password, 10)
       const dbRole = role === 'admin' ? 'Admin' : 'Standard'
-      await pools['Auth'].query('INSERT INTO users (email, password_hash, display_name, full_name, role, site_id) VALUES (?, ?, ?, ?, ?, ?)', [email, hash, name || owner || '', owner || name || '', dbRole, site_id])
+      await db().query('INSERT INTO users (email, password_hash, display_name, full_name, role, plan, site_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [email, hash, name || owner || '', owner || name || '', dbRole, plan, site_id])
       res.json({ ok: true })
     } catch (err) {
       sendError(res, err)
@@ -77,7 +85,8 @@ export default function authRoutes(pools) {
     const name     = vStr(req.body.name ?? req.body.owner, 100)
     const email    = vEmail(req.body.email)
     const password = vStr(req.body.password, 128)
-    const role     = vEnum(req.body.role, ['admin', 'user']) ?? 'user'
+    const role     = vEnum(req.body.role, ['admin', 'viewer', 'user']) ?? 'viewer'
+    const plan     = vEnum(req.body.plan, PLANS) ?? 'explorer'
     const owner    = vStr(req.body.owner ?? req.body.name, 100)
     const site_id  = req.body.site_id !== undefined ? (req.body.site_id ? vInt(req.body.site_id, 1) : null) : undefined
     if (!email) return res.status(400).json({ error: 'Valid email required' })
@@ -85,9 +94,9 @@ export default function authRoutes(pools) {
       const dbRole = role === 'admin' ? 'Admin' : 'Standard'
       if (password) {
         const hash = await bcrypt.hash(password, 10)
-        await pools['Auth'].query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, password_hash=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, hash, site_id, id])
+        await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, password_hash=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, hash, site_id, id])
       } else {
-        await pools['Auth'].query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, site_id, id])
+        await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, site_id, id])
       }
       res.json({ ok: true })
     } catch (err) {
@@ -97,11 +106,46 @@ export default function authRoutes(pools) {
 
   r.delete('/auth/users/:id', requireAdmin, async (req, res) => {
     try {
-      await pools['Auth'].query('DELETE FROM users WHERE id = ?', [req.params.id])
+      await db().query('DELETE FROM users WHERE id = ?', [req.params.id])
       res.json({ ok: true })
     } catch (err) {
       sendError(res, err)
     }
+  })
+
+  // ── Plan change requests (submitted from CardSparky's upgrade page) ──────────
+  r.get('/auth/plan-requests', requireAdmin, async (req, res) => {
+    try {
+      const [rows] = await db().query(
+        "SELECT * FROM plan_requests ORDER BY (status='pending') DESC, created_at DESC LIMIT 200"
+      )
+      res.json(rows)
+    } catch (err) {
+      // Table may not exist yet (no requests submitted)
+      res.json([])
+    }
+  })
+
+  r.post('/auth/plan-requests/:id/approve', requireAdmin, async (req, res) => {
+    try {
+      const [[reqRow]] = await db().query('SELECT * FROM plan_requests WHERE id = ? LIMIT 1', [req.params.id])
+      if (!reqRow) return res.status(404).json({ error: 'Request not found' })
+      const plan = PLANS.includes(reqRow.requested_plan) ? reqRow.requested_plan : 'explorer'
+      if (reqRow.user_id) {
+        await db().query('UPDATE users SET plan = ? WHERE id = ?', [plan, reqRow.user_id])
+      } else if (reqRow.email) {
+        await db().query('UPDATE users SET plan = ? WHERE email = ?', [plan, reqRow.email])
+      }
+      await db().query("UPDATE plan_requests SET status = 'approved' WHERE id = ?", [req.params.id])
+      res.json({ ok: true, plan })
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.post('/auth/plan-requests/:id/reject', requireAdmin, async (req, res) => {
+    try {
+      await db().query("UPDATE plan_requests SET status = 'rejected' WHERE id = ?", [req.params.id])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
   })
 
   // Password Reset
@@ -110,14 +154,14 @@ export default function authRoutes(pools) {
     if (!password || password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
     try {
       const hash = await bcrypt.hash(password, 10)
-      await pools['Auth'].query('UPDATE users SET password_hash=?, must_reset_password=0 WHERE id=?', [hash, req.user.id])
+      await db().query('UPDATE users SET password_hash=?, must_reset_password=0 WHERE id=?', [hash, req.user.id])
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
 
   // Login History
   r.get('/auth/loginhistory', requireAdmin, async (req, res) => {
-    const { page = 1, perpage = 50, email = '', status = '' } = req.query
+    const { page = 1, perpage = 50, email = '', status = '' } = req?.query || {}
     const limit = Math.min(parseInt(perpage), 200)
     const offset = (parseInt(page) - 1) * limit
     const where = []; const params = []
@@ -126,8 +170,8 @@ export default function authRoutes(pools) {
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
     try {
       const [[rows], [countResult]] = await Promise.all([
-        pools['Auth'].query(`SELECT l.id, l.user_id, l.email, l.login_time, l.logout_time, l.ip_address, l.user_agent, l.status, l.duration, u.display_name FROM login_log l LEFT JOIN users u ON u.id = l.user_id ${whereSql} ORDER BY l.login_time DESC LIMIT ? OFFSET ?`, [...params, limit, offset]),
-        pools['Auth'].query(`SELECT COUNT(*) AS total FROM login_log l ${whereSql}`, params),
+        db().query(`SELECT l.id, l.user_id, l.email, l.login_time, l.logout_time, l.ip_address, l.user_agent, l.status, l.duration, u.display_name FROM login_log l LEFT JOIN users u ON u.id = l.user_id ${whereSql} ORDER BY l.login_time DESC LIMIT ? OFFSET ?`, [...params, limit, offset]),
+        db().query(`SELECT COUNT(*) AS total FROM login_log l ${whereSql}`, params),
       ])
       res.json({ rows, total: countResult[0].total })
     } catch (err) {

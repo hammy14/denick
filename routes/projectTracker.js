@@ -1,17 +1,26 @@
 import { Router } from 'express'
-import { vStr, vInt, vFloat, vEnum, requireAuth, sendError } from './_helpers.js'
+import { vStr, vInt, vFloat, vEnum, requireAuth, sendError, getPool } from './_helpers.js'
+import { logActivity } from './activity.js'
 
 const PT_SHIRT_WEIGHTS = { XS: 1, S: 3, M: 8, L: 20, XL: 40 }
 const PT_SHIRT_LABEL = score =>
   score <= 10 ? 'XS' : score <= 25 ? 'S' : score <= 50 ? 'M' : score <= 100 ? 'L' : 'XL'
 
 async function ensureProjectTracker(pool) {
-  await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','In Review','Done') DEFAULT 'Idea'`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Idea'`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN plan TEXT`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN done TEXT`).catch(() => {})
-  await pool.query(`CREATE TABLE IF NOT EXISTS projects (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, description TEXT, status ENUM('Active','On Hold','Completed','Cancelled') DEFAULT 'Active', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'XS', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
-  await pool.query(`CREATE TABLE IF NOT EXISTS releases (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, version VARCHAR(50) NOT NULL, name VARCHAR(255), description TEXT, release_date DATE, status ENUM('Planning','In Progress','Released') DEFAULT 'Planning', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
-  await pool.query(`CREATE TABLE IF NOT EXISTS tasks (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, release_id INT, title VARCHAR(255) NOT NULL, description TEXT, plan TEXT, done TEXT, type ENUM('Enhancement','Bug','Change Request') DEFAULT 'Enhancement', status ENUM('Backlog','In Progress','In Review','Done') DEFAULT 'Backlog', priority ENUM('Low','Medium','High','Critical') DEFAULT 'Medium', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'S', assignee VARCHAR(255), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
+  await pool.query(`ALTER TABLE projects ADD COLUMN site_id INT`).catch(() => {})
+  await pool.query(`ALTER TABLE projects ADD INDEX idx_site_id (site_id)`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks ADD COLUMN work_id INT`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks ADD FOREIGN KEY (work_id) REFERENCES works(id) ON DELETE SET NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks ADD INDEX idx_work_id (work_id)`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS projects (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, description TEXT, status ENUM('Active','On Hold','Completed','Cancelled') DEFAULT 'Active', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'XS', site_id INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_site_id (site_id))`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS works (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, name VARCHAR(255) NOT NULL, description TEXT, status ENUM('Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Backlog', priority ENUM('Low','Medium','High','Critical') DEFAULT 'Medium', lead VARCHAR(100), shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'M', sort_order INT DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, INDEX idx_project_id (project_id))`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS releases (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, version VARCHAR(50) NOT NULL, name VARCHAR(255), description TEXT, release_date DATE, status ENUM('Planning','In Progress','Released') DEFAULT 'Planning', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS tasks (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, work_id INT, release_id INT, title VARCHAR(255) NOT NULL, description TEXT, plan TEXT, done TEXT, type ENUM('Enhancement','Bug','Change Request') DEFAULT 'Enhancement', status ENUM('Idea','Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Idea', priority ENUM('Low','Medium','High','Critical') DEFAULT 'Medium', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'S', assignee VARCHAR(255), phase INT, sort_order INT DEFAULT 0, impact INT, effort INT, est_hours DECIMAL(10,2), actual_hours DECIMAL(10,2), model VARCHAR(100), checklist JSON, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (work_id) REFERENCES works(id) ON DELETE SET NULL, FOREIGN KEY (release_id) REFERENCES releases(id) ON DELETE SET NULL, INDEX idx_project_id (project_id), INDEX idx_work_id (work_id), INDEX idx_status (status))`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS comments (id INT AUTO_INCREMENT PRIMARY KEY, task_id INT NOT NULL, user_name VARCHAR(100), message TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE, INDEX idx_task_id (task_id))`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS project_templates (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL UNIQUE, description TEXT, works JSON NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`).catch(() => {})
 }
 
 async function recalcProjectShirt(pool, projectId) {
@@ -22,7 +31,8 @@ async function recalcProjectShirt(pool, projectId) {
 
 export default function projectTrackerRoutes(pools) {
   const r = Router()
-  const pt = () => pools['ProjectTracker']
+  const pt = () => getPool(pools, 'tex7275_ProjectTracker')
+  const authPool = () => getPool(pools, 'Auth')
 
   // Run migrations once at startup
   ensureProjectTracker(pt()).catch(() => {})
@@ -31,11 +41,15 @@ export default function projectTrackerRoutes(pools) {
   r.get('/pt/projects', requireAuth, async (req, res) => {
     try {
       const site_id = req.query.site_id
-      const where = site_id ? 'WHERE p.site_id = ?' : ''
+      // If site_id is provided, show projects for that site OR projects with no site_id assigned
+      // This allows viewing all projects when filtering by site, including unassigned ones
+      const where = site_id ? 'WHERE (p.site_id = ? OR p.site_id IS NULL)' : ''
       const params = site_id ? [site_id] : []
       const [rows] = await pt().query(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done') AS done_count, (SELECT COUNT(*) FROM releases r WHERE r.project_id = p.id) AS release_count FROM projects p ${where} ORDER BY p.created_at DESC`, params)
       res.json(rows)
-    } catch (err) { sendError(res, err) }
+    } catch (err) {
+      sendError(res, err)
+    }
   })
 
   r.post('/pt/projects', requireAuth, async (req, res) => {
@@ -46,6 +60,7 @@ export default function projectTrackerRoutes(pools) {
     if (!name) return res.status(400).json({ error: 'Name required' })
     try {
       const [result] = await pt().query('INSERT INTO projects (name, description, status, site_id) VALUES (?, ?, ?, ?)', [name, description, status, site_id])
+      logActivity(authPool(), { siteId: site_id, userId: req.user?.id, action: 'project_created', entityType: 'project', entityId: result.insertId, message: `Project "${name}" created` })
       res.json({ ok: true, id: result.insertId })
     } catch (err) { sendError(res, err) }
   })
@@ -58,6 +73,7 @@ export default function projectTrackerRoutes(pools) {
     if (!name) return res.status(400).json({ error: 'Name required' })
     try {
       await pt().query('UPDATE projects SET name=?, description=?, status=?, site_id=? WHERE id=?', [name, description, status, site_id, req.params.id])
+      logActivity(authPool(), { siteId: site_id, userId: req.user?.id, action: 'project_updated', entityType: 'project', entityId: parseInt(req.params.id), message: `Project "${name}" updated (${status})` })
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
@@ -90,14 +106,22 @@ export default function projectTrackerRoutes(pools) {
     const plan = vStr(req.body.plan, 5000)
     const done = vStr(req.body.done, 5000)
     const type = vEnum(req.body.type, ['Enhancement','Bug','Change Request']) ?? 'Enhancement'
-    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done']) ?? 'Idea'
+    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled']) ?? 'Idea'
     const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
     const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'S'
     const assignee = vStr(req.body.assignee, 100)
+    const phase = req.body.phase ? vInt(req.body.phase, 1, 10) : null
+    const sort_order = vInt(req.body.sort_order, 0) || 0
+    const impact = req.body.impact ? vInt(req.body.impact, 1, 5) : null
+    const effort = req.body.effort ? vInt(req.body.effort, 1, 5) : null
+    const est_hours = req.body.est_hours != null && req.body.est_hours !== '' ? vFloat(req.body.est_hours, 0) : null
+    const actual_hours = req.body.actual_hours != null && req.body.actual_hours !== '' ? vFloat(req.body.actual_hours, 0) : null
+    const model = vStr(req.body.model, 100) || 'Auto'
     if (!project_id || !title) return res.status(400).json({ error: 'project_id and title required' })
     try {
-      const [result] = await pt().query('INSERT INTO tasks (project_id, release_id, title, description, plan, done, type, status, priority, shirt_size, assignee) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [project_id, release_id, title, description, plan, done, type, status, priority, shirt_size, assignee])
+      const [result] = await pt().query('INSERT INTO tasks (project_id, release_id, title, description, plan, done, type, status, priority, shirt_size, assignee, phase, sort_order, impact, effort, est_hours, actual_hours, model) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [project_id, release_id, title, description, plan, done, type, status, priority, shirt_size, assignee, phase, sort_order, impact, effort, est_hours, actual_hours, model])
       await recalcProjectShirt(pt(), project_id)
+      logActivity(authPool(), { userId: req.user?.id, action: 'task_created', entityType: 'task', entityId: result.insertId, message: `Task "${title}" created` })
       res.json({ ok: true, id: result.insertId })
     } catch (err) { sendError(res, err) }
   })
@@ -110,14 +134,60 @@ export default function projectTrackerRoutes(pools) {
     const plan = vStr(req.body.plan, 5000)
     const done = vStr(req.body.done, 5000)
     const type = vEnum(req.body.type, ['Enhancement','Bug','Change Request']) ?? 'Enhancement'
-    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done']) ?? 'Backlog'
+    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled']) ?? 'Backlog'
     const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
     const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'S'
     const assignee = vStr(req.body.assignee, 100)
+    const phase = req.body.phase ? vInt(req.body.phase, 1, 10) : null
+    const sort_order = vInt(req.body.sort_order, 0) || 0
+    const impact = req.body.impact ? vInt(req.body.impact, 1, 5) : null
+    const effort = req.body.effort ? vInt(req.body.effort, 1, 5) : null
+    const est_hours = req.body.est_hours != null && req.body.est_hours !== '' ? vFloat(req.body.est_hours, 0) : null
+    const actual_hours = req.body.actual_hours != null && req.body.actual_hours !== '' ? vFloat(req.body.actual_hours, 0) : null
+    const model = req.body.model != null && req.body.model !== '' ? vStr(req.body.model, 100) : null
+    const checklist = req.body.checklist ? JSON.stringify(req.body.checklist) : null
     if (!title) return res.status(400).json({ error: 'Title required' })
     try {
-      await pt().query('UPDATE tasks SET project_id=?, release_id=?, title=?, description=?, plan=?, done=?, type=?, status=?, priority=?, shirt_size=?, assignee=? WHERE id=?', [project_id, release_id, title, description, plan, done, type, status, priority, shirt_size, assignee, req.params.id])
+      await pt().query('UPDATE tasks SET project_id=?, release_id=?, title=?, description=?, plan=?, done=?, type=?, status=?, priority=?, shirt_size=?, assignee=?, phase=?, sort_order=?, impact=?, effort=?, est_hours=?, actual_hours=?, model=COALESCE(?, model), checklist=? WHERE id=?', [project_id, release_id, title, description, plan, done, type, status, priority, shirt_size, assignee, phase, sort_order, impact, effort, est_hours, actual_hours, model, checklist, req.params.id])
       await recalcProjectShirt(pt(), project_id)
+      if (status === 'Done') {
+        logActivity(authPool(), { userId: req.user?.id, action: 'task_completed', entityType: 'task', entityId: parseInt(req.params.id), message: `Task #${req.params.id} "${title}" marked Done` })
+      } else {
+        logActivity(authPool(), { userId: req.user?.id, action: 'task_updated', entityType: 'task', entityId: parseInt(req.params.id), message: `Task #${req.params.id} "${title}" → ${status}` })
+      }
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Lightweight progress update — used by the "work tasks" flow to record
+  // measured execution time and status without resending the whole task body.
+  r.put('/pt/tasks/:id/progress', requireAuth, async (req, res) => {
+    const fields = []
+    const params = []
+    if (req.body.status !== undefined) {
+      const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled'])
+      if (status) { fields.push('status = ?'); params.push(status) }
+    }
+    if (req.body.actual_hours !== undefined && req.body.actual_hours !== '' && req.body.actual_hours !== null) {
+      fields.push('actual_hours = ?'); params.push(vFloat(req.body.actual_hours, 0))
+    }
+    if (req.body.done !== undefined) {
+      fields.push('done = ?'); params.push(vStr(req.body.done, 5000))
+    }
+    if (!fields.length) return res.status(400).json({ error: 'No valid fields to update' })
+    try {
+      params.push(req.params.id)
+      await pt().query(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`, params)
+      const isDone = req.body.status === 'Done'
+      logActivity(authPool(), {
+        userId: req.user?.id,
+        action: isDone ? 'task_completed' : 'task_updated',
+        entityType: 'task',
+        entityId: parseInt(req.params.id),
+        message: isDone
+          ? `Task #${req.params.id} marked Done${req.body.actual_hours != null ? ` (${req.body.actual_hours}h actual)` : ''}`
+          : `Task #${req.params.id} progress updated`
+      })
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
@@ -128,6 +198,712 @@ export default function projectTrackerRoutes(pools) {
       await pt().query('DELETE FROM tasks WHERE id=?', [req.params.id])
       if (task) await recalcProjectShirt(pt(), task.project_id)
       res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Releases
+  r.get('/pt/releases', requireAuth, async (req, res) => {
+    const { project_id } = req.query
+    const where = []; const params = []
+    if (project_id) { where.push('project_id = ?'); params.push(project_id) }
+    const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
+    try {
+      const [rows] = await pt().query(`SELECT r.*, (SELECT COUNT(*) FROM tasks t WHERE t.release_id = r.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.release_id = r.id AND t.status = 'Done') AS done_count FROM releases r ${whereSql} ORDER BY r.created_at DESC`, params)
+      res.json(rows)
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.post('/pt/releases', requireAuth, async (req, res) => {
+    const project_id = vInt(req.body.project_id, 1)
+    const version = vStr(req.body.version, 50, true)
+    const name = vStr(req.body.name, 255)
+    const description = vStr(req.body.description, 2000)
+    const release_date = req.body.release_date || null
+    const status = vEnum(req.body.status, ['Planning','In Progress','Released']) ?? 'Planning'
+    if (!project_id || !version) return res.status(400).json({ error: 'project_id and version required' })
+    try {
+      const [result] = await pt().query('INSERT INTO releases (project_id, version, name, description, release_date, status) VALUES (?,?,?,?,?,?)', [project_id, version, name, description, release_date, status])
+      res.json({ ok: true, id: result.insertId })
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.put('/pt/releases/:id', requireAuth, async (req, res) => {
+    const version = vStr(req.body.version, 50, true)
+    const name = vStr(req.body.name, 255)
+    const description = vStr(req.body.description, 2000)
+    const release_date = req.body.release_date || null
+    const status = vEnum(req.body.status, ['Planning','In Progress','Released']) ?? 'Planning'
+    if (!version) return res.status(400).json({ error: 'Version required' })
+    try {
+      await pt().query('UPDATE releases SET version=?, name=?, description=?, release_date=?, status=? WHERE id=?', [version, name, description, release_date, status, req.params.id])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.delete('/pt/releases/:id', requireAuth, async (req, res) => {
+    try {
+      await pt().query('DELETE FROM releases WHERE id=?', [req.params.id])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Comments on tasks
+  r.get('/pt/tasks/:id/comments', requireAuth, async (req, res) => {
+    try {
+      const [rows] = await pt().query('SELECT * FROM comments WHERE task_id = ? ORDER BY created_at ASC', [req.params.id])
+      res.json(rows)
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.post('/pt/tasks/:id/comments', requireAuth, async (req, res) => {
+    const message = vStr(req.body.message, 2000, true)
+    if (!message) return res.status(400).json({ error: 'Message required' })
+    const user_name = req.user?.name || req.body.user_name || 'Anonymous'
+    try {
+      const [result] = await pt().query('INSERT INTO comments (task_id, user_name, message) VALUES (?,?,?)', [req.params.id, user_name, message])
+      logActivity(authPool(), { userId: req.user?.id, action: 'comment_added', entityType: 'task', entityId: parseInt(req.params.id), message: `Comment on task #${req.params.id}: "${message.slice(0, 60)}"` })
+      res.json({ ok: true, id: result.insertId })
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.delete('/pt/comments/:id', requireAuth, async (req, res) => {
+    try {
+      await pt().query('DELETE FROM comments WHERE id = ?', [req.params.id])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Bulk import ideas
+  r.post('/pt/tasks/bulk', requireAuth, async (req, res) => {
+    const { ideas, project_id, model } = req.body
+    if (!Array.isArray(ideas) || !ideas.length) return res.status(400).json({ error: 'ideas array required' })
+    try {
+      const pid = project_id ? vInt(project_id, 1) : null
+      const mdl = model || 'Auto'
+      for (const title of ideas) {
+        const t = title.trim()
+        if (!t) continue
+        // Support "idea text | Model Name" syntax
+        let taskTitle = t
+        let taskModel = mdl
+        if (t.includes('|')) {
+          const parts = t.split('|')
+          taskTitle = parts[0].trim()
+          taskModel = parts[1].trim() || mdl
+        }
+        await pt().query(
+          'INSERT INTO tasks (project_id, title, type, status, priority, shirt_size, model) VALUES (?,?,?,?,?,?,?)',
+          [pid, taskTitle, 'Enhancement', 'Idea', 'Medium', 'S', taskModel]
+        )
+      }
+      logActivity(authPool(), { userId: req.user?.id, action: 'bulk_import', entityType: 'task', message: `Imported ${ideas.length} ideas` })
+      res.json({ ok: true, count: ideas.length })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Bulk update tasks (Task 581)
+  r.put('/pt/tasks/bulk-update', requireAuth, async (req, res) => {
+    const { taskIds, updates } = req.body
+    if (!Array.isArray(taskIds) || !taskIds.length) return res.status(400).json({ error: 'taskIds array required' })
+    if (!updates || typeof updates !== 'object') return res.status(400).json({ error: 'updates object required' })
+    
+    try {
+      const updateFields = []
+      const updateParams = []
+      
+      // Validate and prepare update fields
+      if (updates.status) {
+        const status = vEnum(updates.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled'])
+        if (status) {
+          updateFields.push('status = ?')
+          updateParams.push(status)
+        }
+      }
+      if (updates.priority) {
+        const priority = vEnum(updates.priority, ['Low','Medium','High','Critical'])
+        if (priority) {
+          updateFields.push('priority = ?')
+          updateParams.push(priority)
+        }
+      }
+      if (updates.assignee !== undefined) {
+        const assignee = vStr(updates.assignee, 100)
+        updateFields.push('assignee = ?')
+        updateParams.push(assignee)
+      }
+      if (updates.shirt_size) {
+        const shirt_size = vEnum(updates.shirt_size, ['XS','S','M','L','XL'])
+        if (shirt_size) {
+          updateFields.push('shirt_size = ?')
+          updateParams.push(shirt_size)
+        }
+      }
+      if (updates.type) {
+        const type = vEnum(updates.type, ['Enhancement','Bug','Change Request'])
+        if (type) {
+          updateFields.push('type = ?')
+          updateParams.push(type)
+        }
+      }
+      
+      if (!updateFields.length) return res.status(400).json({ error: 'No valid updates provided' })
+      
+      // Get affected project IDs for recalculation
+      const [affectedTasks] = await pt().query(
+        `SELECT DISTINCT project_id FROM tasks WHERE id IN (${taskIds.map(() => '?').join(',')})`,
+        taskIds
+      )
+      const projectIds = [...new Set(affectedTasks.map(t => t.project_id))]
+      
+      // Perform bulk update
+      const updateSql = `UPDATE tasks SET ${updateFields.join(', ')} WHERE id IN (${taskIds.map(() => '?').join(',')})`
+      await pt().query(updateSql, [...updateParams, ...taskIds])
+      
+      // Recalculate project shirt sizes
+      for (const projectId of projectIds) {
+        await recalcProjectShirt(pt(), projectId)
+      }
+      
+      logActivity(authPool(), { userId: req.user?.id, action: 'bulk_update', entityType: 'task', message: `Bulk updated ${taskIds.length} tasks: ${Object.keys(updates).join(', ')}` })
+      res.json({ ok: true, updated: taskIds.length })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Analysis
+  r.get('/pt/analysis', requireAuth, async (req, res) => {
+    try {
+      const site_id = req.query.site_id
+      const siteJoin = site_id ? 'JOIN projects p ON t.project_id = p.id' : ''
+      const siteWhere = site_id ? 'WHERE p.site_id = ?' : ''
+      const projWhere = site_id ? 'WHERE site_id = ?' : ''
+      const params = site_id ? [site_id] : []
+
+      const [tasksByStatus] = await pt().query(`SELECT t.status, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.status`, params)
+      const [tasksByType] = await pt().query(`SELECT t.type, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.type`, params)
+      const [tasksByPriority] = await pt().query(`SELECT t.priority, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.priority`, params)
+      const [tasksByShirt] = await pt().query(`SELECT t.shirt_size, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.shirt_size`, params)
+      const [projectStats] = await pt().query(`SELECT status, COUNT(*) as cnt FROM projects ${projWhere} GROUP BY status`, params)
+      const [releaseStats] = await pt().query(`SELECT p.name, COUNT(r.id) as releases FROM releases r JOIN projects p ON r.project_id = p.id ${site_id ? 'WHERE p.site_id = ?' : ''} GROUP BY p.name`, params)
+      const [projectsWithShirt] = await pt().query(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done') AS done_count FROM projects p ${projWhere} ORDER BY p.name`, params)
+
+      // Velocity: tasks completed per week (last 12 weeks)
+      const velocitySql = site_id
+        ? `SELECT YEARWEEK(t.updated_at, 1) as yw, COUNT(*) as cnt FROM tasks t JOIN projects p ON t.project_id = p.id WHERE t.status = 'Done' AND p.site_id = ? AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
+        : `SELECT YEARWEEK(updated_at, 1) as yw, COUNT(*) as cnt FROM tasks WHERE status = 'Done' AND updated_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
+      const [velocity] = await pt().query(velocitySql, site_id ? [site_id] : [])
+
+      res.json({ tasksByStatus, tasksByType, tasksByPriority, tasksByShirt, projectStats, releaseStats, projectsWithShirt, velocity })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Weekly Digest ─────────────────────────────────────────────────────────────
+  r.get('/pt/weekly-digest', requireAuth, async (req, res) => {
+    const site_id = req.query.site_id
+    try {
+      const siteJoin = site_id ? 'JOIN projects p ON t.project_id = p.id' : ''
+      const siteWhere = site_id ? 'WHERE p.site_id = ?' : ''
+      const params = site_id ? [site_id] : []
+
+      // Tasks completed this week
+      const [completed] = await pt().query(
+        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.updated_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.updated_at DESC`,
+        params
+      )
+
+      // Tasks created this week
+      const [created] = await pt().query(
+        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.created_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.created_at DESC`,
+        params
+      )
+
+      // Projects progressed (any task updated this week)
+      const [progressed] = await pt().query(
+        `SELECT DISTINCT p.id, p.name, p.status, p.shirt_size, (SELECT COUNT(*) FROM tasks t2 WHERE t2.project_id = p.id) as task_count, (SELECT COUNT(*) FROM tasks t2 WHERE t2.project_id = p.id AND t2.status = 'Done') as done_count FROM projects p JOIN tasks t ON t.project_id = p.id WHERE t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ${site_id ? 'AND p.site_id = ?' : ''} ORDER BY p.name`,
+        params
+      )
+
+      // Ideas added this week
+      const [ideas] = await pt().query(
+        `SELECT t.id, t.title, t.project_id, t.created_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Idea' AND t.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.created_at DESC`,
+        params
+      )
+
+      // Velocity comparison (this week vs last week)
+      const [thisWeek] = await pt().query(
+        `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)`,
+        params
+      )
+      const [lastWeek] = await pt().query(
+        `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) AND t.updated_at < DATE_SUB(NOW(), INTERVAL 7 DAY)`,
+        params
+      )
+
+      res.json({
+        completed,
+        created,
+        progressed,
+        ideas,
+        velocity: { thisWeek: thisWeek[0]?.cnt || 0, lastWeek: lastWeek[0]?.cnt || 0 }
+      })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── AI Task Size Estimation ───────────────────────────────────────────────────
+  r.post('/pt/suggest-size', requireAuth, async (req, res) => {
+    const title = vStr(req.body.title, 255)
+    const description = vStr(req.body.description, 2000)
+    if (!title) return res.status(400).json({ error: 'Title required' })
+    try {
+      // Find completed tasks with actual hours to build estimation model
+      const [doneTasks] = await pt().query(
+        `SELECT title, shirt_size, est_hours, actual_hours FROM tasks WHERE status = 'Done' AND shirt_size IS NOT NULL ORDER BY created_at DESC LIMIT 200`
+      )
+
+      // Simple heuristic: score based on title length, keywords, and similar task patterns
+      const text = `${title} ${description || ''}`.toLowerCase()
+      let score = 0
+
+      // Length-based scoring
+      if (text.length < 30) score += 1
+      else if (text.length < 80) score += 2
+      else if (text.length < 150) score += 3
+      else score += 4
+
+      // Keyword scoring
+      const bigWords = ['refactor', 'migration', 'redesign', 'overhaul', 'architecture', 'infrastructure', 'integration', 'comprehensive', 'full', 'complete', 'all pages', 'entire']
+      const medWords = ['add', 'create', 'implement', 'build', 'setup', 'configure', 'update', 'improve']
+      const smallWords = ['fix', 'typo', 'rename', 'tweak', 'adjust', 'minor', 'small', 'quick', 'simple']
+
+      if (bigWords.some(w => text.includes(w))) score += 3
+      if (medWords.some(w => text.includes(w))) score += 1
+      if (smallWords.some(w => text.includes(w))) score -= 1
+
+      // Look at similar completed tasks for calibration
+      const titleWords = title.toLowerCase().split(/\s+/).filter(w => w.length > 3)
+      const similar = doneTasks.filter(t => {
+        const tTitle = t.title.toLowerCase()
+        return titleWords.some(w => tTitle.includes(w))
+      })
+
+      if (similar.length > 0) {
+        const sizeScores = { XS: 1, S: 2, M: 3, L: 4, XL: 5 }
+        const avgSize = similar.reduce((sum, t) => sum + (sizeScores[t.shirt_size] || 2), 0) / similar.length
+        score = Math.round((score + avgSize * 2) / 3)
+      }
+
+      // Map score to shirt size
+      let suggested
+      if (score <= 1) suggested = 'XS'
+      else if (score <= 2) suggested = 'S'
+      else if (score <= 3) suggested = 'M'
+      else if (score <= 4) suggested = 'L'
+      else suggested = 'XL'
+
+      // Estimate hours based on completed tasks with same size
+      const sameSize = doneTasks.filter(t => t.shirt_size === suggested && t.actual_hours)
+      const avgHours = sameSize.length > 0
+        ? Math.round(sameSize.reduce((s, t) => s + Number(t.actual_hours), 0) / sameSize.length * 10) / 10
+        : null
+
+      res.json({
+        suggested,
+        confidence: similar.length > 3 ? 'high' : similar.length > 0 ? 'medium' : 'low',
+        basedOn: similar.length,
+        estimatedHours: avgHours,
+        reasoning: similar.length > 0
+          ? `Based on ${similar.length} similar completed task${similar.length > 1 ? 's' : ''}`
+          : 'Based on task complexity analysis'
+      })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Project Health Score ──────────────────────────────────────────────────────
+  r.get('/pt/project-health', requireAuth, async (req, res) => {
+    const site_id = req.query.site_id
+    try {
+      const where = site_id ? 'WHERE p.site_id = ?' : ''
+      const params = site_id ? [site_id] : []
+
+      const [projects] = await pt().query(
+        `SELECT p.id, p.name, p.status, p.created_at,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) as total_tasks,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done') as done_tasks,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status IN ('In Progress','In Review')) as active_tasks,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.updated_at < DATE_SUB(NOW(), INTERVAL 7 DAY) AND t.status NOT IN ('Done','Cancelled','Idea')) as stale_tasks,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)) as completed_this_week,
+          (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) AND t.updated_at < DATE_SUB(NOW(), INTERVAL 7 DAY)) as completed_last_week
+        FROM projects p WHERE p.status = 'Active' ${site_id ? 'AND p.site_id = ?' : ''}
+        ORDER BY p.name`,
+        params
+      )
+
+      const health = projects.map(p => {
+        const total = p.total_tasks || 1
+        const progressPct = Math.round((p.done_tasks / total) * 100)
+        const stalePct = Math.round(((p.stale_tasks || 0) / Math.max(total - p.done_tasks, 1)) * 100)
+        const velocityTrend = p.completed_this_week - (p.completed_last_week || 0)
+
+        // Health score: 0-100
+        let score = 70 // base
+        score += Math.min(progressPct / 5, 10) // progress bonus (up to +10)
+        score -= Math.min(stalePct / 2, 20) // stale penalty (up to -20)
+        score += Math.min(velocityTrend * 5, 15) // velocity bonus (up to +15)
+        score -= Math.max(-velocityTrend * 3, 0) // velocity penalty
+        if (p.active_tasks > 0) score += 5 // activity bonus
+        score = Math.max(0, Math.min(100, Math.round(score)))
+
+        return {
+          id: p.id,
+          name: p.name,
+          score,
+          progressPct,
+          staleTasks: p.stale_tasks || 0,
+          velocityTrend,
+          totalTasks: p.total_tasks,
+          doneTasks: p.done_tasks,
+          activeTasks: p.active_tasks,
+        }
+      })
+
+      res.json(health)
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Project Templates ─────────────────────────────────────────────────────────
+  r.get('/pt/templates', requireAuth, (req, res) => {
+    res.json([
+      {
+        id: 'new-site-launch',
+        name: 'New Site Launch',
+        icon: '🚀',
+        description: 'Full checklist for launching a new website',
+        tasks: [
+          { title: 'Domain & hosting setup', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Design system & branding', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 1 },
+          { title: 'Core page layouts (Home, About, Contact)', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Navigation & routing', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 2 },
+          { title: 'Responsive design pass', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 3 },
+          { title: 'SEO meta tags & sitemap', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Analytics integration', type: 'Enhancement', priority: 'Medium', shirt_size: 'XS', phase: 3 },
+          { title: 'Performance optimization', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 4 },
+          { title: 'Cross-browser testing', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 4 },
+          { title: 'Launch & DNS cutover', type: 'Enhancement', priority: 'Critical', shirt_size: 'S', phase: 5 },
+        ]
+      },
+      {
+        id: 'feature-build',
+        name: 'Feature Build',
+        icon: '🛠️',
+        description: 'Standard feature development workflow',
+        tasks: [
+          { title: 'Requirements & acceptance criteria', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Technical design & approach', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Database/API changes', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Core implementation', type: 'Enhancement', priority: 'High', shirt_size: 'L', phase: 2 },
+          { title: 'UI/UX implementation', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 3 },
+          { title: 'Error handling & edge cases', type: 'Bug', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Testing & QA', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 4 },
+          { title: 'Documentation', type: 'Enhancement', priority: 'Low', shirt_size: 'S', phase: 4 },
+          { title: 'Deploy & monitor', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 5 },
+        ]
+      },
+      {
+        id: 'bug-fix-sprint',
+        name: 'Bug Fix Sprint',
+        icon: '🐛',
+        description: 'Focused sprint to squash bugs',
+        tasks: [
+          { title: 'Triage & prioritize bug backlog', type: 'Bug', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Critical bugs (P1)', type: 'Bug', priority: 'Critical', shirt_size: 'M', phase: 1 },
+          { title: 'High-priority bugs (P2)', type: 'Bug', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Medium-priority bugs (P3)', type: 'Bug', priority: 'Medium', shirt_size: 'M', phase: 2 },
+          { title: 'Regression testing', type: 'Bug', priority: 'High', shirt_size: 'S', phase: 3 },
+          { title: 'Deploy fixes', type: 'Bug', priority: 'High', shirt_size: 'XS', phase: 3 },
+        ]
+      },
+      {
+        id: 'api-integration',
+        name: 'API Integration',
+        icon: '🔌',
+        description: 'Integrate with a third-party API',
+        tasks: [
+          { title: 'API documentation review', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Authentication & API keys setup', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Build API client/wrapper', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Data mapping & transformation', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 2 },
+          { title: 'Error handling & retries', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Rate limiting & caching', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Integration testing', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 4 },
+          { title: 'Monitoring & alerting', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 4 },
+        ]
+      },
+    ])
+  })
+
+  // Apply template to a project
+  r.post('/pt/apply-template', requireAuth, async (req, res) => {
+    const project_id = vInt(req.body.project_id, 1)
+    const templateId = req.body.template_id
+    if (!project_id || !templateId) return res.status(400).json({ error: 'project_id and template_id required' })
+
+    try {
+      // Fetch templates
+      const templates = [
+        { id: 'new-site-launch', tasks: [
+          { title: 'Domain & hosting setup', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Design system & branding', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 1 },
+          { title: 'Core page layouts (Home, About, Contact)', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Navigation & routing', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 2 },
+          { title: 'Responsive design pass', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 3 },
+          { title: 'SEO meta tags & sitemap', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Analytics integration', type: 'Enhancement', priority: 'Medium', shirt_size: 'XS', phase: 3 },
+          { title: 'Performance optimization', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 4 },
+          { title: 'Cross-browser testing', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 4 },
+          { title: 'Launch & DNS cutover', type: 'Enhancement', priority: 'Critical', shirt_size: 'S', phase: 5 },
+        ]},
+        { id: 'feature-build', tasks: [
+          { title: 'Requirements & acceptance criteria', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Technical design & approach', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Database/API changes', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Core implementation', type: 'Enhancement', priority: 'High', shirt_size: 'L', phase: 2 },
+          { title: 'UI/UX implementation', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 3 },
+          { title: 'Error handling & edge cases', type: 'Bug', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Testing & QA', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 4 },
+          { title: 'Documentation', type: 'Enhancement', priority: 'Low', shirt_size: 'S', phase: 4 },
+          { title: 'Deploy & monitor', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 5 },
+        ]},
+        { id: 'bug-fix-sprint', tasks: [
+          { title: 'Triage & prioritize bug backlog', type: 'Bug', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Critical bugs (P1)', type: 'Bug', priority: 'Critical', shirt_size: 'M', phase: 1 },
+          { title: 'High-priority bugs (P2)', type: 'Bug', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Medium-priority bugs (P3)', type: 'Bug', priority: 'Medium', shirt_size: 'M', phase: 2 },
+          { title: 'Regression testing', type: 'Bug', priority: 'High', shirt_size: 'S', phase: 3 },
+          { title: 'Deploy fixes', type: 'Bug', priority: 'High', shirt_size: 'XS', phase: 3 },
+        ]},
+        { id: 'api-integration', tasks: [
+          { title: 'API documentation review', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Authentication & API keys setup', type: 'Enhancement', priority: 'High', shirt_size: 'S', phase: 1 },
+          { title: 'Build API client/wrapper', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 2 },
+          { title: 'Data mapping & transformation', type: 'Enhancement', priority: 'Medium', shirt_size: 'M', phase: 2 },
+          { title: 'Error handling & retries', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Rate limiting & caching', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 3 },
+          { title: 'Integration testing', type: 'Enhancement', priority: 'High', shirt_size: 'M', phase: 4 },
+          { title: 'Monitoring & alerting', type: 'Enhancement', priority: 'Medium', shirt_size: 'S', phase: 4 },
+        ]},
+      ]
+
+      const template = templates.find(t => t.id === templateId)
+      if (!template) return res.status(404).json({ error: 'Template not found' })
+
+      let created = 0
+      for (let i = 0; i < template.tasks.length; i++) {
+        const t = template.tasks[i]
+        await pt().query(
+          'INSERT INTO tasks (project_id, title, type, status, priority, shirt_size, phase, sort_order) VALUES (?,?,?,?,?,?,?,?)',
+          [project_id, t.title, t.type, 'Backlog', t.priority, t.shirt_size, t.phase, i]
+        )
+        created++
+      }
+      await recalcProjectShirt(pt(), project_id)
+      res.json({ ok: true, created })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Analytics Endpoint ────────────────────────────────────────────────────────
+  r.get('/pt/analysis', requireAuth, async (req, res) => {
+    try {
+      const site_id = req.query.site_id
+      const siteJoin = site_id ? 'JOIN projects p ON t.project_id = p.id' : ''
+      const siteWhere = site_id ? 'WHERE p.site_id = ?' : ''
+      const projWhere = site_id ? 'WHERE site_id = ?' : ''
+      const params = site_id ? [site_id] : []
+
+      const [tasksByStatus] = await pt().query(`SELECT t.status, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.status`, params)
+      const [tasksByType] = await pt().query(`SELECT t.type, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.type`, params)
+      const [tasksByPriority] = await pt().query(`SELECT t.priority, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.priority`, params)
+      const [tasksByShirt] = await pt().query(`SELECT t.shirt_size, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.shirt_size`, params)
+      const [projectStats] = await pt().query(`SELECT status, COUNT(*) as cnt FROM projects ${projWhere} GROUP BY status`, params)
+      const [releaseStats] = await pt().query(`SELECT p.name, COUNT(r.id) as releases FROM releases r JOIN projects p ON r.project_id = p.id ${site_id ? 'WHERE p.site_id = ?' : ''} GROUP BY p.name`, params)
+      const [projectsWithShirt] = await pt().query(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done') AS done_count FROM projects p ${projWhere} ORDER BY p.name`, params)
+
+      // Velocity: tasks completed per week (last 12 weeks)
+      const velocitySql = site_id
+        ? `SELECT YEARWEEK(t.created_at, 1) as yw, COUNT(*) as cnt FROM tasks t JOIN projects p ON t.project_id = p.id WHERE t.status = 'Done' AND p.site_id = ? AND t.created_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
+        : `SELECT YEARWEEK(created_at, 1) as yw, COUNT(*) as cnt FROM tasks WHERE status = 'Done' AND created_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
+      const [velocity] = await pt().query(velocitySql, site_id ? [site_id] : [])
+
+      res.json({ tasksByStatus, tasksByType, tasksByPriority, tasksByShirt, projectStats, releaseStats, projectsWithShirt, velocity })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── WORK MANAGEMENT (Project → Work → Tasks hierarchy) ────────────────────────
+
+  // Get works for a project
+  r.get('/pt/works', requireAuth, async (req, res) => {
+    const { project_id } = req.query
+    if (!project_id) return res.status(400).json({ error: 'project_id required' })
+    try {
+      const [rows] = await pt().query(
+        `SELECT w.*, 
+          (SELECT COUNT(*) FROM tasks t WHERE t.work_id = w.id) AS task_count,
+          (SELECT COUNT(*) FROM tasks t WHERE t.work_id = w.id AND t.status = 'Done') AS done_count
+        FROM works w 
+        WHERE w.project_id = ? 
+        ORDER BY w.sort_order ASC, w.created_at ASC`,
+        [project_id]
+      )
+      res.json(rows)
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Create a work item
+  r.post('/pt/works', requireAuth, async (req, res) => {
+    const project_id = vInt(req.body.project_id, 1)
+    const name = vStr(req.body.name, 255, true)
+    const description = vStr(req.body.description, 2000)
+    const status = vEnum(req.body.status, ['Backlog','In Progress','In Review','Done','Cancelled']) ?? 'Backlog'
+    const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
+    const lead = vStr(req.body.lead, 100)
+    const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'M'
+    const sort_order = vInt(req.body.sort_order, 0) || 0
+    
+    if (!project_id || !name) return res.status(400).json({ error: 'project_id and name required' })
+    try {
+      const [result] = await pt().query(
+        'INSERT INTO works (project_id, name, description, status, priority, lead, shirt_size, sort_order) VALUES (?,?,?,?,?,?,?,?)',
+        [project_id, name, description, status, priority, lead, shirt_size, sort_order]
+      )
+      logActivity(authPool(), { userId: req.user?.id, action: 'work_created', entityType: 'work', entityId: result.insertId, message: `Work "${name}" created in project #${project_id}` })
+      res.json({ ok: true, id: result.insertId })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Update a work item
+  r.put('/pt/works/:id', requireAuth, async (req, res) => {
+    const name = vStr(req.body.name, 255, true)
+    const description = vStr(req.body.description, 2000)
+    const status = vEnum(req.body.status, ['Backlog','In Progress','In Review','Done','Cancelled']) ?? 'Backlog'
+    const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
+    const lead = vStr(req.body.lead, 100)
+    const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'M'
+    const sort_order = vInt(req.body.sort_order, 0) || 0
+    
+    if (!name) return res.status(400).json({ error: 'Name required' })
+    try {
+      await pt().query(
+        'UPDATE works SET name=?, description=?, status=?, priority=?, lead=?, shirt_size=?, sort_order=? WHERE id=?',
+        [name, description, status, priority, lead, shirt_size, sort_order, req.params.id]
+      )
+      logActivity(authPool(), { userId: req.user?.id, action: 'work_updated', entityType: 'work', entityId: parseInt(req.params.id), message: `Work "${name}" updated (${status})` })
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Delete a work item
+  r.delete('/pt/works/:id', requireAuth, async (req, res) => {
+    try {
+      // Get work details for logging
+      const [[work]] = await pt().query('SELECT project_id, name FROM works WHERE id=?', [req.params.id])
+      // Orphan tasks (set work_id to NULL)
+      await pt().query('UPDATE tasks SET work_id=NULL WHERE work_id=?', [req.params.id])
+      // Delete work
+      await pt().query('DELETE FROM works WHERE id=?', [req.params.id])
+      if (work) {
+        logActivity(authPool(), { userId: req.user?.id, action: 'work_deleted', entityType: 'work', entityId: parseInt(req.params.id), message: `Work "${work.name}" deleted` })
+      }
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── PROJECT TEMPLATES ──────────────────────────────────────────────────────────
+
+  // Get all templates
+  r.get('/pt/templates', requireAuth, async (req, res) => {
+    try {
+      const [rows] = await pt().query('SELECT * FROM project_templates ORDER BY name ASC')
+      res.json(rows)
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Create a new template
+  r.post('/pt/templates', requireAuth, async (req, res) => {
+    const name = vStr(req.body.name, 255, true)
+    const description = vStr(req.body.description, 2000)
+    const works = req.body.works
+    
+    if (!name || !Array.isArray(works) || !works.length) {
+      return res.status(400).json({ error: 'name and works array required' })
+    }
+    
+    try {
+      const [result] = await pt().query(
+        'INSERT INTO project_templates (name, description, works) VALUES (?,?,?)',
+        [name, description, JSON.stringify(works)]
+      )
+      logActivity(authPool(), { userId: req.user?.id, action: 'template_created', entityType: 'template', entityId: result.insertId, message: `Template "${name}" created with ${works.length} work items` })
+      res.json({ ok: true, id: result.insertId })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Delete a template
+  r.delete('/pt/templates/:id', requireAuth, async (req, res) => {
+    try {
+      await pt().query('DELETE FROM project_templates WHERE id=?', [req.params.id])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Apply template to create project with works and tasks
+  r.post('/pt/apply-template', requireAuth, async (req, res) => {
+    const project_name = vStr(req.body.project_name, 255, true)
+    const project_description = vStr(req.body.project_description, 2000)
+    const template_id = vInt(req.body.template_id, 1)
+    const site_id = req.body.site_id ? vInt(req.body.site_id, 1) : null
+    
+    if (!project_name || !template_id) {
+      return res.status(400).json({ error: 'project_name and template_id required' })
+    }
+    
+    try {
+      // Get template
+      const [[template]] = await pt().query('SELECT works FROM project_templates WHERE id=?', [template_id])
+      if (!template) return res.status(404).json({ error: 'Template not found' })
+      
+      const templateWorks = JSON.parse(template.works)
+      
+      // Create project
+      const [projectResult] = await pt().query(
+        'INSERT INTO projects (name, description, status, site_id) VALUES (?,?,?,?)',
+        [project_name, project_description, 'Active', site_id]
+      )
+      const projectId = projectResult.insertId
+      
+      // Create works and tasks
+      let totalTasks = 0
+      for (const work of templateWorks) {
+        const [workResult] = await pt().query(
+          'INSERT INTO works (project_id, name, description, status, priority, shirt_size, sort_order) VALUES (?,?,?,?,?,?,?)',
+          [projectId, work.name, work.description || '', 'Backlog', work.priority || 'Medium', work.shirt_size || 'M', work.sort_order || 0]
+        )
+        const workId = workResult.insertId
+        
+        // Create tasks for this work
+        if (Array.isArray(work.tasks) && work.tasks.length > 0) {
+          for (let i = 0; i < work.tasks.length; i++) {
+            const task = work.tasks[i]
+            await pt().query(
+              'INSERT INTO tasks (project_id, work_id, title, description, type, status, priority, shirt_size, sort_order) VALUES (?,?,?,?,?,?,?,?,?)',
+              [projectId, workId, task.title, task.description || '', task.type || 'Enhancement', 'Backlog', task.priority || 'Medium', task.shirt_size || 'S', i]
+            )
+            totalTasks++
+          }
+        }
+      }
+      
+      await recalcProjectShirt(pt(), projectId)
+      logActivity(authPool(), { siteId: site_id, userId: req.user?.id, action: 'project_from_template', entityType: 'project', entityId: projectId, message: `Project "${project_name}" created from template with ${templateWorks.length} works and ${totalTasks} tasks` })
+      
+      res.json({ ok: true, projectId, worksCreated: templateWorks.length, tasksCreated: totalTasks })
     } catch (err) { sendError(res, err) }
   })
 

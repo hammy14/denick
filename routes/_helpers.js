@@ -40,6 +40,20 @@ export function vEnum(val, allowed) {
   return allowed.includes(val) ? val : null
 }
 
+// ── Pool resolution ─────────────────────────────────────────────────────────────
+// Pools are keyed by the full database name (e.g. 'tex7275_Auth'). Some route
+// modules historically referenced short or incorrect keys (e.g. 'Auth',
+// 'tex7275_MTG'). getPool resolves a request to the correct pool: exact key
+// first, then a case-insensitive substring match, so callers are resilient to
+// the DB_NAMES ordering/prefix.
+export function getPool(pools, key) {
+  if (!pools || !key) return undefined
+  if (pools[key]) return pools[key]
+  const needle = String(key).toLowerCase()
+  const match = Object.keys(pools).find(k => k.toLowerCase().includes(needle))
+  return match ? pools[match] : undefined
+}
+
 // ── Auth middleware ────────────────────────────────────────────────────────────
 
 export function requireAuth(req, res, next) {
@@ -62,21 +76,32 @@ export function requireAdmin(req, res, next) {
   })
 }
 
-// ── Activity logging ──────────────────────────────────────────────────────────
+export function requireEditor(req, res, next) {
+  requireAuth(req, res, () => {
+    if (req.user?.role === 'viewer') return res.status(403).json({ error: 'Viewers have read-only access' })
+    next()
+  })
+}
+
+// ── Activity logging (legacy helper — prefer logActivity from routes/activity.js) ──
+// Updated to match new activity_log schema
 
 export async function logActivity(pools, owner, type, message) {
-  if (!pools['Auth'] || !owner) return
+  const auth = getPool(pools, 'Auth')
+  if (!auth || !owner) return
   try {
-    await pools['Auth'].query(
-      'INSERT INTO activity_log (owner, type, message) VALUES (?, ?, ?)',
-      [String(owner).slice(0, 100), String(type).slice(0, 50), String(message).slice(0, 500)]
+    await auth.query(
+      'INSERT INTO activity_log (user_id, action, entity_type, message) VALUES (?, ?, ?, ?)',
+      [null, String(type).slice(0, 50), '', String(message).slice(0, 500)]
     )
   } catch { /* silent — table may not exist yet */ }
 }
 
-// Escape LIKE wildcards in user input to prevent LIKE injection
+// Escape LIKE wildcards in user input to prevent LIKE injection.
+// Each %, _ or \ is prefixed with a backslash so it is treated literally.
+// Use with an explicit `ESCAPE '\\'` clause in the LIKE query.
 export function escapeLike(str) {
-  return String(str).replace(/[%_\\]/g, '\\75abdaf2-837a-4708-bad3-dd18fff43498')
+  return String(str).replace(/[%_\\]/g, c => '\\' + c)
 }
 
 // Safe error response — logs full error server-side, returns generic message in production
