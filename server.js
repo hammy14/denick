@@ -217,7 +217,14 @@ for (const db of EXTRA_DBS) {
   if (!DB_LIST.includes(db)) DB_LIST.push(db)
 }
 
+// Per-DB pool sizing. Most of the ~29 databases are read rarely, so they get a
+// small pool; the few hot databases that back the portal's core traffic get a
+// larger one. Both are env-tunable, and the total stays within the MySQL
+// server's max_connections budget.
 const CONN_PER_DB = parseInt(process.env.DB_CONN_LIMIT) || 2
+const HOT_CONN = parseInt(process.env.DB_CONN_LIMIT_HOT) || Math.max(CONN_PER_DB, 5)
+const HOT_DBS = new Set(['tex7275_Auth', 'tex7275_ProjectTracker', 'tex7275_Content'])
+const connLimitFor = db => (HOT_DBS.has(db) ? HOT_CONN : CONN_PER_DB)
 
 DB_LIST.forEach(db => {
   pools[db] = mysql.createPool({
@@ -227,11 +234,13 @@ DB_LIST.forEach(db => {
     port: process.env.DB_PORT,
     database: db,
     charset: 'utf8mb4',
-    connectionLimit: CONN_PER_DB,
+    connectionLimit: connLimitFor(db),
     waitForConnections: true,
     queueLimit: 20,
   })
 })
+
+const TOTAL_CONN_BUDGET = DB_LIST.reduce((sum, db) => sum + connLimitFor(db), 0)
 
 // Backward-compatible aliases for legacy/incorrect pool keys still referenced by
 // some route modules, so they resolve to the correct, configured pool.
@@ -368,11 +377,11 @@ app.get('/api/health/detailed', requireAdmin, (_req, res) => {
       active: p._allConnections?.length ?? 0,
       idle: p._freeConnections?.length ?? 0,
       queued: p._connectionQueue?.length ?? 0,
-      limit: CONN_PER_DB,
+      limit: connLimitFor(db),
     }
   })
   const totalActive = status.reduce((s, d) => s + d.active, 0)
-  res.json({ ok: true, totalActive, totalLimit: DB_LIST.length * CONN_PER_DB, pools: status })
+  res.json({ ok: true, totalActive, totalLimit: TOTAL_CONN_BUDGET, pools: status })
 })
 
 // ── SPA fallback (production) ─────────────────────────────────────────────────
@@ -392,8 +401,7 @@ app.use(errorHandler)
 // ── Server startup ────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001
 app.listen(PORT, '0.0.0.0', () => {
-  const totalConns = DB_LIST.length * CONN_PER_DB
   logger.info(`Denick server running on port ${PORT}`)
-  logger.info(`${DB_LIST.length} databases × ${CONN_PER_DB} connections = ${totalConns} max connections`)
+  logger.info(`${DB_LIST.length} databases, ${HOT_DBS.size} hot (${HOT_CONN} conns) + ${DB_LIST.length - HOT_DBS.size} standard (${CONN_PER_DB} conns) = ${TOTAL_CONN_BUDGET} max connections`)
   logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`)
 })
