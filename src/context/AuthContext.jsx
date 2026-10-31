@@ -15,7 +15,7 @@ export function authFetch(url, options = {}) {
   const token = localStorage.getItem(TOKEN_KEY)
   const headers = { ...(options.headers ?? {}) }
   if (token) headers['Authorization'] = `Bearer ${token}`
-  return fetch(url, { ...options, headers }).then(res => {
+  return fetch(url, { ...options, headers, credentials: 'include' }).then(res => {
     if (res.status === 401 && token) {
       localStorage.removeItem(SESSION_KEY)
       localStorage.removeItem(TOKEN_KEY)
@@ -41,6 +41,7 @@ export function AuthProvider({ children }) {
       const res = await fetch(`${API}/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ email, password })
       })
       const data = await res.json()
@@ -53,6 +54,8 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    // Clear the server-side httpOnly cookie too (best-effort).
+    authFetch(`${API}/logout`, { method: 'POST' }).catch(() => {})
     setCurrentUser(null)
     localStorage.removeItem(SESSION_KEY)
     localStorage.removeItem(TOKEN_KEY)

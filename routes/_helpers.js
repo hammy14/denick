@@ -72,13 +72,28 @@ export function getPool(pools, key) {
 
 // ── Auth middleware ────────────────────────────────────────────────────────────
 
+// Minimal cookie reader (avoids adding a cookie-parser dependency).
+function readCookie(req, name) {
+  const raw = req.headers?.cookie
+  if (!raw) return null
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx === -1) continue
+    if (part.slice(0, idx).trim() === name) return decodeURIComponent(part.slice(idx + 1).trim())
+  }
+  return null
+}
+
 export function requireAuth(req, res, next) {
+  // Accept the JWT from the Authorization header (legacy) or the httpOnly cookie.
   const header = req.headers['authorization']
-  if (!header || !header.startsWith('Bearer ')) {
+  let token = header && header.startsWith('Bearer ') ? header.slice(7) : null
+  if (!token) token = readCookie(req, 'denick_token')
+  if (!token) {
     return res.status(401).json({ error: 'Authentication required' })
   }
   try {
-    req.user = jwt.verify(header.slice(7), getSecret())
+    req.user = jwt.verify(token, getSecret())
     next()
   } catch {
     return res.status(401).json({ error: 'Invalid or expired token' })

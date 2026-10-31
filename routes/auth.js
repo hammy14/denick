@@ -34,6 +34,17 @@ export default function authRoutes(pools) {
         mustResetPassword: !!user.must_reset_password
       }
       const token = jwt.sign(payload, JWT_SECRET(), { expiresIn: JWT_EXPIRES() })
+      // Set the JWT as an httpOnly cookie (not readable by JS → mitigates XSS token theft).
+      // The token is still returned in the JSON body for backward compatibility with
+      // clients (and other sites) that currently read it; the frontend can migrate to
+      // the cookie and then stop persisting the token in localStorage.
+      res.cookie('denick_token', token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        maxAge: 8 * 60 * 60 * 1000, // 8h, matches JWT_EXPIRES default
+        path: '/',
+      })
       res.json({ ...payload, token })
     } catch (err) {
       sendError(res, err)
@@ -117,6 +128,12 @@ export default function authRoutes(pools) {
     } catch (err) {
       sendError(res, err)
     }
+  })
+
+  // Logout — clears the auth cookie. Client should also drop any stored token.
+  r.post('/auth/logout', (req, res) => {
+    res.clearCookie('denick_token', { path: '/' })
+    res.json({ ok: true })
   })
 
   // ── Plan change requests (submitted from CardSparky's upgrade page) ──────────

@@ -179,6 +179,7 @@ app.use('/api', deduplicationMiddleware())
 // Global auth guard (skip login, health, network-info, and sites endpoints)
 app.use('/api', (req, res, next) => {
   if (req.path === '/auth/login' && req.method === 'POST') return next()
+  if (req.path === '/auth/logout' && req.method === 'POST') return next()
   if (req.path === '/health') return next()
   if (req.path === '/network-info') return next()
   if (req.path === '/sites') return next()
