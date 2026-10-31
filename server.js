@@ -170,13 +170,9 @@ app.use('/api/auth/login', loginLimiter)
 // Monitoring middleware - tracks metrics and performance
 app.use(monitoringMiddleware())
 
-// Caching middleware - caches GET requests
-app.use('/api', cacheMiddleware(60000)) // 60 second cache
-
-// Request deduplication - prevents duplicate requests
-app.use('/api', deduplicationMiddleware())
-
-// Global auth guard (skip login, health, network-info, and sites endpoints)
+// Global auth guard (skip login, health, network-info, and sites endpoints).
+// MUST run before the cache so a cached response is never served to an
+// unauthenticated request, and so req.user is available for cache keying.
 app.use('/api', (req, res, next) => {
   if (req.path === '/auth/login' && req.method === 'POST') return next()
   if (req.path === '/auth/logout' && req.method === 'POST') return next()
@@ -185,6 +181,12 @@ app.use('/api', (req, res, next) => {
   if (req.path === '/sites') return next()
   requireAuth(req, res, next)
 })
+
+// Caching middleware - caches GET requests (keyed by authenticated user)
+app.use('/api', cacheMiddleware(60000)) // 60 second cache
+
+// Request deduplication - prevents duplicate requests
+app.use('/api', deduplicationMiddleware())
 
 // ── Required environment validation ───────────────────────────────────────────
 // Fail fast with an actionable message instead of an opaque crash (e.g. a bare
