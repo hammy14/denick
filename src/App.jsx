@@ -157,9 +157,9 @@ function AppContent() {
 
   if (currentUser.role !== 'admin' && currentUser.role !== 'viewer') {
     return (
-      <div style={{ padding: '4rem', textAlign: 'center' }}>
-        <h1 style={{ fontSize: '2rem', marginBottom: '1rem' }}>🔒 Access Required</h1>
-        <p style={{ color: 'var(--text-muted)', marginBottom: '2rem' }}>This portal is restricted to administrators and viewers.</p>
+      <div className="access-gate">
+        <h1>🔒 Access Required</h1>
+        <p>This portal is restricted to administrators and viewers.</p>
         <button className="btn-save" onClick={logout}>Sign Out</button>
       </div>
     )
@@ -168,10 +168,10 @@ function AppContent() {
   return (
     <DenickLayout
       topbarRight={
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#1e293b' }}>{currentUser.name}</span>
-          <span className="badge" style={{ background: 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>{currentUser.role}</span>
-          <button onClick={logout} style={{ fontSize: '0.78rem', background: 'none', border: '1px solid #e2e8f0', borderRadius: 'var(--radius)', padding: '0.25rem 0.6rem', cursor: 'pointer', color: '#64748b' }}>Sign Out</button>
+        <div className="topbar-user">
+          <span className="topbar-user-name">{currentUser.name}</span>
+          <span className="badge badge-role">{currentUser.role}</span>
+          <button className="topbar-signout" onClick={logout}>Sign Out</button>
         </div>
       }
     >
@@ -327,9 +327,9 @@ function AppContent() {
         <Route path="/manage/permissions" element={<AdminPermissions />} />
         {/* 404 */}
         <Route path="*" element={
-          <div style={{ textAlign: 'center', padding: '4rem' }}>
-            <h1 style={{ fontSize: '3rem', color: 'var(--blue)' }}>404</h1>
-            <p style={{ color: 'var(--text-muted)' }}>Page not found</p>
+          <div className="not-found">
+            <h1>404</h1>
+            <p>Page not found</p>
           </div>
         } />
       </Routes>
@@ -344,9 +344,7 @@ export default function App() {
         <AuthProvider>
           <SiteProvider>
             <ToastProvider>
-              <ErrorBoundary>
-                <AppContent />
-              </ErrorBoundary>
+              <AppContent />
             </ToastProvider>
           </SiteProvider>
         </AuthProvider>

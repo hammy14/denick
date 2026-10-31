@@ -210,9 +210,13 @@ h4 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: var(--text-md);  f
   display: flex; flex-direction: column;
   padding: var(--sp-4) 0;
   transition: width 0.2s ease;
-  overflow: hidden;
+  overflow-y: auto;
   position: sticky; top: 56px; height: calc(100vh - 56px);
 }
+.layout-sidebar::-webkit-scrollbar { width: 6px; }
+.layout-sidebar::-webkit-scrollbar-track { background: transparent; }
+.layout-sidebar::-webkit-scrollbar-thumb { background: var(--gray-200); border-radius: 3px; }
+.layout-sidebar::-webkit-scrollbar-thumb:hover { background: var(--gray-400); }
 .layout-sidebar-collapsed { width: 56px; }
 
 .sidebar-item {
@@ -1712,3 +1716,25 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 [data-theme="dark"] .callout-warn {
   background: rgba(234, 179, 8, 0.1);
 }
+
+/* ── App.jsx helpers (extracted from inline styles — task 2109) ─────────────── */
+/* Topbar user chip */
+.topbar-user { display: flex; align-items: center; gap: var(--sp-3); }
+.topbar-user-name { font-size: var(--text-base); color: var(--text); }
+.topbar-user .badge-role { background: var(--brand-subtle); color: var(--brand); text-transform: capitalize; }
+.topbar-signout {
+  font-size: var(--text-sm); background: none; border: 1px solid var(--border);
+  border-radius: var(--radius); padding: var(--sp-1) var(--sp-3); cursor: pointer; color: var(--text-muted);
+  transition: all 0.2s;
+}
+.topbar-signout:hover { border-color: var(--brand); color: var(--brand); }
+
+/* Access-required gate */
+.access-gate { padding: var(--sp-12); text-align: center; }
+.access-gate h1 { font-size: var(--text-2xl); margin-bottom: var(--sp-4); }
+.access-gate p { color: var(--text-muted); margin-bottom: var(--sp-8); }
+
+/* 404 / not-found */
+.not-found { text-align: center; padding: var(--sp-12); }
+.not-found h1 { font-size: 3rem; color: var(--blue); }
+.not-found p { color: var(--text-muted); }
