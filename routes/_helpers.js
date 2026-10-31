@@ -135,11 +135,15 @@ export function escapeLike(str) {
   return String(str).replace(/[%_\\]/g, c => '\\' + c)
 }
 
-// Safe error response — logs full error server-side, returns generic message in production
-export function sendError(res, err, status = 500) {
-  console.error(`[${new Date().toISOString()}]`, err.message)
-  const isDev = process.env.NODE_ENV !== 'production'
-  res.status(status).json({ error: isDev ? err.message : 'Internal server error' })
+// Safe error response — logs full error server-side; mirrors errorHandler's
+// policy: honor an APIError's statusCode, keep safe 4xx messages, and redact
+// 5xx messages in production so internals are never leaked.
+export function sendError(res, err, status) {
+  const code = status || err.statusCode || err.status || 500
+  console.error(`[${new Date().toISOString()}]`, err.name || 'Error', '-', err.message)
+  const isProd = process.env.NODE_ENV === 'production'
+  const message = (isProd && code >= 500) ? 'Internal server error' : err.message
+  res.status(code).json({ error: message })
 }
 
 export { getSecret as JWT_SECRET, getExpires as JWT_EXPIRES }

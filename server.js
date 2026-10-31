@@ -375,13 +375,9 @@ app.get('*', (_req, res, next) => {
 })
 
 // ── Global error handler ──────────────────────────────────────────────────────
+// Single app-level handler (production-safe redaction lives in errorHandler).
 app.use(errorLogger(logger))
-app.use((err, _req, res, _next) => {
-  const isDev = process.env.NODE_ENV !== 'production'
-  res.status(err.status || 500).json({
-    error: isDev ? err.message : 'Internal server error'
-  })
-})
+app.use(errorHandler)
 
 // ── Server startup ────────────────────────────────────────────────────────────
 const PORT = process.env.PORT || 3001
