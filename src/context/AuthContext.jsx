@@ -3,7 +3,6 @@ import { API_BASE } from '../config/api'
 
 const AuthContext = createContext(null)
 const SESSION_KEY = 'cs_session'
-const TOKEN_KEY = 'cs_token'
 const API = `${API_BASE}/api/auth`
 
 function loadSession() {
@@ -11,14 +10,26 @@ function loadSession() {
   catch { return null }
 }
 
+// Read a non-httpOnly cookie (used for the CSRF double-submit token).
+function readCookie(name) {
+  const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'))
+  return m ? decodeURIComponent(m[1]) : null
+}
+
+// Authenticated fetch. Auth travels via the httpOnly cookie (credentials:
+// 'include'); no JWT is stored in localStorage (XSS-safe). State-changing
+// requests include the CSRF token from the readable companion cookie.
 export function authFetch(url, options = {}) {
-  const token = localStorage.getItem(TOKEN_KEY)
   const headers = { ...(options.headers ?? {}) }
-  if (token) headers['Authorization'] = `Bearer ${token}`
+  const method = (options.method ?? 'GET').toUpperCase()
+  if (method !== 'GET' && method !== 'HEAD') {
+    const csrf = readCookie('denick_csrf')
+    if (csrf) headers['X-CSRF-Token'] = csrf
+  }
   return fetch(url, { ...options, headers, credentials: 'include' }).then(res => {
-    if (res.status === 401 && token) {
+    // If the session expired, drop local state and return to login.
+    if (res.status === 401 && localStorage.getItem(SESSION_KEY)) {
       localStorage.removeItem(SESSION_KEY)
-      localStorage.removeItem(TOKEN_KEY)
       window.location.reload()
     }
     return res
@@ -29,11 +40,12 @@ export function AuthProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(loadSession)
   const [users, setUsers] = useState([])
 
-  function saveSession(user, token) {
-    const { token: _drop, ...userWithoutToken } = user
-    setCurrentUser(userWithoutToken)
-    localStorage.setItem(SESSION_KEY, JSON.stringify(userWithoutToken))
-    if (token) localStorage.setItem(TOKEN_KEY, token)
+  // Persist only the (non-sensitive) user profile for immediate render on
+  // reload. The auth token lives solely in the httpOnly cookie.
+  function saveSession(user) {
+    const { token: _t, csrfToken: _c, ...profile } = user
+    setCurrentUser(profile)
+    localStorage.setItem(SESSION_KEY, JSON.stringify(profile))
   }
 
   async function login(email, password) {
@@ -46,7 +58,7 @@ export function AuthProvider({ children }) {
       })
       const data = await res.json()
       if (!res.ok) return { error: data.error }
-      saveSession(data, data.token)
+      saveSession(data)
       return { success: true }
     } catch {
       return { error: 'Cannot connect to server' }
@@ -54,11 +66,10 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
-    // Clear the server-side httpOnly cookie too (best-effort).
+    // Clear the server-side httpOnly cookie (best-effort), then local state.
     authFetch(`${API}/logout`, { method: 'POST' }).catch(() => {})
     setCurrentUser(null)
     localStorage.removeItem(SESSION_KEY)
-    localStorage.removeItem(TOKEN_KEY)
   }
 
   async function loadUsers() {
@@ -78,8 +89,7 @@ export function AuthProvider({ children }) {
   async function updateUser(id, changes) {
     await authFetch(`${API}/users/${id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) })
     if (currentUser?.id === id) {
-      const updated = { ...currentUser, ...changes }
-      saveSession(updated, localStorage.getItem(TOKEN_KEY))
+      saveSession({ ...currentUser, ...changes })
     }
     await loadUsers()
   }

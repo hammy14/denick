@@ -8,7 +8,7 @@ import cors from 'cors'
 import dotenv from 'dotenv'
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
-import { requireAuth, requireAdmin } from './routes/_helpers.js'
+import { requireAuth, requireAdmin, csrfProtection } from './routes/_helpers.js'
 import { createLogger, requestLogger, errorLogger } from './routes/logger.js'
 import { cacheMiddleware, deduplicationMiddleware, getCacheStats } from './routes/caching.js'
 import { errorHandler, asyncHandler, ValidationError, AuthenticationError, AuthorizationError, NotFoundError } from './routes/errorHandler.js'
@@ -180,6 +180,14 @@ app.use('/api', (req, res, next) => {
   if (req.path === '/network-info') return next()
   if (req.path === '/sites') return next()
   requireAuth(req, res, next)
+})
+
+// CSRF protection for cookie-authenticated state-changing requests.
+// Login/logout are exempt (login mints the CSRF cookie; Bearer clients are
+// exempt inside csrfProtection).
+app.use('/api', (req, res, next) => {
+  if (req.path === '/auth/login' || req.path === '/auth/logout') return next()
+  csrfProtection(req, res, next)
 })
 
 // Caching middleware - caches GET requests (keyed by authenticated user)

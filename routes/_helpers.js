@@ -84,6 +84,23 @@ function readCookie(req, name) {
   return null
 }
 
+// CSRF protection (double-submit cookie). Applied to cookie-authenticated
+// state-changing requests. Requests authenticated with a Bearer token (API
+// clients / scripts) carry no ambient cookie and are exempt. GET/HEAD/OPTIONS
+// are safe methods and skipped.
+export function csrfProtection(req, res, next) {
+  const method = req.method
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next()
+  const hasBearer = (req.headers['authorization'] || '').startsWith('Bearer ')
+  if (hasBearer) return next()
+  const cookieToken = readCookie(req, 'denick_csrf')
+  const headerToken = req.headers['x-csrf-token']
+  if (!cookieToken || !headerToken || cookieToken !== headerToken) {
+    return res.status(403).json({ error: 'CSRF validation failed' })
+  }
+  next()
+}
+
 export function requireAuth(req, res, next) {
   // Accept the JWT from the Authorization header (legacy) or the httpOnly cookie.
   const header = req.headers['authorization']
