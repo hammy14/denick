@@ -57,3 +57,6 @@ temp/
 # Archived status/summary docs relocated out of the repo root (task 2103).
 # These were untracked historical dumps; keep them off the root and out of git.
 docs/archive/
+
+# Archived one-off operational scripts relocated out of the repo root (task 2103).
+scripts/archive/
