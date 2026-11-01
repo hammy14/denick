@@ -14,41 +14,9 @@ import { cacheMiddleware, deduplicationMiddleware, getCacheStats } from './route
 import { errorHandler, asyncHandler, ValidationError, AuthenticationError, AuthorizationError, NotFoundError } from './routes/errorHandler.js'
 import { validationMiddleware, sanitizeString, validateEmail } from './routes/validation.js'
 import { monitoringMiddleware, createMonitoringRoutes } from './routes/monitoring.js'
-import { createPokemonTCGRoutes } from './routes/pokemonTCG.js'
-import { createPokemonCollectionsRoutes } from './routes/pokemonCollections.js'
-import { createPokemonPricingRoutes } from './routes/pokemonPricing.js'
-import { createPokemonRarityRoutes } from './routes/pokemonRarity.js'
-import { createPokemonAPIIntegrationRoutes } from './routes/pokemonAPIIntegration.js'
-import { createPokemonCardSearchRoutes } from './routes/pokemonCardSearch.js'
-import { createPokemonCollectionManagerRoutes } from './routes/pokemonCollectionManager.js'
-import { createPokemonCardValuationRoutes } from './routes/pokemonCardValuation.js'
-import { createPokemonCardComparisonRoutes } from './routes/pokemonCardComparison.js'
-import { createPokemonCardGradingRoutes } from './routes/pokemonCardGrading.js'
-import { createPokemonMarketplaceRoutes } from './routes/pokemonMarketplace.js'
-import { createPokemonCardAuthenticationRoutes } from './routes/pokemonCardAuthentication.js'
-import { createPokemonPortfolioTrackingRoutes } from './routes/pokemonPortfolioTracking.js'
-import { createMTGTCGRoutes } from './routes/mtgTCG.js'
-import { createMTGDatabaseRoutes } from './routes/mtgDatabase.js'
-import { createMTGColorIdentityRoutes } from './routes/mtgColorIdentity.js'
-import { createMTGDeckBuilderRoutes } from './routes/mtgDeckBuilder.js'
-import { createMTGMetaAnalysisRoutes } from './routes/mtgMetaAnalysis.js'
-import { createMTGPricingRoutes } from './routes/mtgPricing.js'
-import { createYugiohTCGRoutes } from './routes/yugiohTCG.js'
-import { createYugiohDatabaseRoutes } from './routes/yugiohDatabase.js'
-import { createYugiohArchetypeRoutes } from './routes/yugiohArchetype.js'
-import { createYugiohBanlistRoutes } from './routes/yugiohBanlist.js'
-import { createYugiohDeckBuilderRoutes } from './routes/yugiohDeckBuilder.js'
-import { createYugiohMetaAnalysisRoutes } from './routes/yugiohMetaAnalysis.js'
-import { createYugiohPricingRoutes } from './routes/yugiohPricing.js'
-import { createYugiohSetReviewsRoutes } from './routes/yugiohSetReviews.js'
-import { createYugiohSEOContentRoutes } from './routes/yugiohSEOContent.js'
-import { createStarWarsUnlimitedTCGRoutes } from './routes/starWarsUnlimitedTCG.js'
-import { createStarWarsDeckBuilderRoutes } from './routes/starWarsDeckBuilder.js'
-import { createDisneyLorcanaTCGRoutes } from './routes/disneyLorcanaTCG.js'
-import { createLorcanaDeckBuilderRoutes } from './routes/lorcanaDecKBuilder.js'
-import { createTCGContentGuidesRoutes } from './routes/tcgContentGuides.js'
-
-// Consolidated TCG API routes (Phase 7)
+// Consolidated TCG API routes (Phase 7) — the canonical TCG API generation.
+// The legacy per-TCG routes (/api/pokemon, /api/mtg, ...) were removed in favor
+// of these /api/v2/* endpoints (task 2104).
 import { createPokemonTCGConsolidatedRoutes } from './routes/pokemonTCGConsolidated.js'
 import { createMTGTCGConsolidatedRoutes } from './routes/mtgTCGConsolidated.js'
 import { createYuGiOhTCGConsolidatedRoutes } from './routes/yugiohTCGConsolidated.js'
@@ -308,51 +276,10 @@ app.use('/api', createTerminalOpsRoutes(pools))
 // ── Monitoring Routes (Phase 1 Enhancement - Task 1665) ──────────────────────
 app.use('/api/monitoring', createMonitoringRoutes())
 
-// ── Pokémon TCG Routes (Phase 2 Enhancement - Tasks 1666-1675) ──────────────────
-app.use('/api/pokemon', createPokemonTCGRoutes(pools))
-app.use('/api/pokemon/collections', createPokemonCollectionsRoutes(pools))
-app.use('/api/pokemon/pricing', createPokemonPricingRoutes(pools))
-app.use('/api/pokemon/rarity', createPokemonRarityRoutes(pools))
-
-// ── Pokémon TCG Advanced Features (Phase 5 Enhancement - Tasks 1709-1718) ──────────────────
-app.use('/api/pokemon/api', createPokemonAPIIntegrationRoutes(pools))
-app.use('/api/pokemon/search', createPokemonCardSearchRoutes(pools))
-app.use('/api/pokemon/my-collections', createPokemonCollectionManagerRoutes(pools))
-app.use('/api/pokemon/valuation', createPokemonCardValuationRoutes(pools))
-app.use('/api/pokemon/comparison', createPokemonCardComparisonRoutes(pools))
-app.use('/api/pokemon/grading', createPokemonCardGradingRoutes(pools))
-app.use('/api/pokemon/marketplace', createPokemonMarketplaceRoutes(pools))
-app.use('/api/pokemon/authentication', createPokemonCardAuthenticationRoutes(pools))
-app.use('/api/pokemon/portfolio', createPokemonPortfolioTrackingRoutes(pools))
-
-// ── Magic: The Gathering Routes (Phase 3 Enhancement - Tasks 1676-1685) ──────────────────
-app.use('/api/mtg', createMTGTCGRoutes(pools))
-app.use('/api/mtg/database', createMTGDatabaseRoutes(pools))
-app.use('/api/mtg/colors', createMTGColorIdentityRoutes(pools))
-app.use('/api/mtg/decks', createMTGDeckBuilderRoutes(pools))
-app.use('/api/mtg/meta', createMTGMetaAnalysisRoutes(pools))
-app.use('/api/mtg/pricing', createMTGPricingRoutes(pools))
-
-// ── Yu-Gi-Oh! Routes (Phase 4 Enhancement - Tasks 1686-1693) ──────────────────
-app.use('/api/yugioh', createYugiohTCGRoutes(pools))
-app.use('/api/yugioh/database', createYugiohDatabaseRoutes(pools))
-app.use('/api/yugioh/archetypes', createYugiohArchetypeRoutes(pools))
-app.use('/api/yugioh/banlist', createYugiohBanlistRoutes(pools))
-app.use('/api/yugioh/decks', createYugiohDeckBuilderRoutes(pools))
-app.use('/api/yugioh/meta', createYugiohMetaAnalysisRoutes(pools))
-app.use('/api/yugioh/pricing', createYugiohPricingRoutes(pools))
-app.use('/api/yugioh/sets', createYugiohSetReviewsRoutes(pools))
-app.use('/api/yugioh/seo', createYugiohSEOContentRoutes(pools))
-
-// ── Star Wars: Unlimited & Disney Lorcana Routes (Phase 6 Enhancement - Tasks 1694-1698) ──────────────────
-app.use('/api/starwars', createStarWarsUnlimitedTCGRoutes(pools))
-app.use('/api/starwars/decks', createStarWarsDeckBuilderRoutes(pools))
-app.use('/api/lorcana', createDisneyLorcanaTCGRoutes(pools))
-app.use('/api/lorcana/decks', createLorcanaDeckBuilderRoutes(pools))
-app.use('/api/content', createTCGContentGuidesRoutes(pools))
-
 // ── Consolidated TCG APIs (Phase 7 - Tasks 1699-1708) ──────────────────────────
-// These are optimized, unified endpoints for all TCG systems
+// Canonical TCG API generation. The legacy per-TCG routes (/api/pokemon,
+// /api/mtg, /api/yugioh, /api/starwars, /api/lorcana, /api/content) were removed
+// in favor of these unified /api/v2/* endpoints (task 2104).
 app.use('/api/v2/pokemon', createPokemonTCGConsolidatedRoutes())
 app.use('/api/v2/mtg', createMTGTCGConsolidatedRoutes())
 app.use('/api/v2/yugioh', createYuGiOhTCGConsolidatedRoutes())
