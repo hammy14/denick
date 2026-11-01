@@ -34,6 +34,7 @@ import PPMatches from './pages/pp/PPMatches'
 import PPArticles from './pages/pp/PPArticles'
 import PPSync from './pages/pp/PPSync'
 import RankTracking from './pages/monitoring/RankTracking'
+import SystemMetrics from './pages/monitoring/SystemMetrics'
 import SearchConsole from './pages/monitoring/SearchConsole'
 import UserBehavior from './pages/monitoring/UserBehavior'
 import TerminalHealth from './pages/terminal/TerminalHealth'
@@ -294,6 +295,7 @@ function AppContent() {
         <Route path="/seo/audit" element={<SeoAuditChecklist />} />
         <Route path="/analytics" element={<AnalyticsDashboard />} />
         {/* Monitoring */}
+        <Route path="/monitoring/system" element={<SystemMetrics />} />
         <Route path="/monitoring/rank-tracking" element={<RankTracking />} />
         <Route path="/monitoring/search-console" element={<SearchConsole />} />
         <Route path="/monitoring/user-behavior" element={<UserBehavior />} />
