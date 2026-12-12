@@ -5,14 +5,17 @@ import { API_BASE } from '../config/api'
 const SiteContext = createContext(null)
 const SITE_KEY = 'denick_active_site'
 
+// Default capability set so fallback sites still render the standard modules.
+const CAPS = soccer => ({ content: true, social: true, seo: true, analytics: true, monitoring: true, soccer })
+
 // Used only when the /api/sites call fails, so the portal still renders.
 const FALLBACK_SITES = [
-  { id: 1, name: 'CardSparky', icon: '🃏', domain: 'cardsparky.com' },
-  { id: 2, name: 'CaseCipher', icon: '🔍', domain: 'casecipher.com' },
-  { id: 3, name: 'Denick', icon: '🛡️', domain: 'denick.com' },
-  { id: 4, name: 'SoccerBeacon', icon: '⚽', domain: 'soccerbeacon.com' },
-  { id: 5, name: 'CardVaultIndex', icon: '🔐', domain: 'cardvaultindex.com' },
-  { id: 6, name: 'Dark History America', icon: '📚', domain: 'darkhistoryamerica.com' },
+  { id: 1, name: 'CardSparky', icon: '🃏', domain: 'cardsparky.com', capabilities: CAPS(false) },
+  { id: 2, name: 'CaseCipher', icon: '🔍', domain: 'casecipher.com', capabilities: CAPS(false) },
+  { id: 3, name: 'Denick', icon: '🛡️', domain: 'denick.com', capabilities: CAPS(false) },
+  { id: 4, name: 'SoccerBeacon', icon: '⚽', domain: 'soccerbeacon.com', capabilities: CAPS(true) },
+  { id: 5, name: 'CardVaultIndex', icon: '🔐', domain: 'cardvaultindex.com', capabilities: CAPS(false) },
+  { id: 6, name: 'Dark History America', icon: '📚', domain: 'darkhistoryamerica.com', capabilities: CAPS(false) },
 ]
 const DENICK_FALLBACK = FALLBACK_SITES.find(s => s.name === 'Denick')
 

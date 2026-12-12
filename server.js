@@ -48,6 +48,7 @@ import databaseRoutes from './routes/databases.js'
 import soccerBeaconRoutes from './routes/soccerBeacon.js'
 import redditRoutes from './routes/reddit.js'
 import contentManagementRoutes from './routes/contentManagement.js'
+import { runNewsFetch } from './routes/newsRss.js'
 import contentCalendarRoutes from './routes/contentCalendar.js'
 import siteMonitoringRoutes from './routes/siteMonitoring.js'
 import sitemapRoutes from './routes/sitemap.js'
@@ -114,6 +115,9 @@ app.use(cors({
   origin: (origin, cb) => (!origin || ALLOWED_ORIGINS.includes(origin)) ? cb(null, true) : cb(null, false), 
   credentials: true 
 }))
+// Affiliate image uploads are base64 JSON; allow a larger body on just that path
+// (parsed before the global 100kb parser, which then skips the already-read body).
+app.use('/api/affiliates/upload', express.json({ limit: '8mb' }))
 app.use(express.json())
 
 // Cache headers
@@ -147,6 +151,9 @@ app.use('/api', (req, res, next) => {
   if (req.path === '/health') return next()
   if (req.path === '/network-info') return next()
   if (req.path === '/sites') return next()
+  // Public, read-only site content (announcements/tips/news/affiliate) consumed
+  // cross-origin by the sites (e.g. CardSparky). GET only.
+  if (req.method === 'GET' && req.path.startsWith('/content/public/')) return next()
   requireAuth(req, res, next)
 })
 
@@ -253,7 +260,7 @@ app.use('/api', soccerBeaconRoutes(pools))
 app.use('/api', redditRoutes(pools))
 app.use('/api', contentManagementRoutes(pools))
 app.use('/api/content-calendar', contentCalendarRoutes)
-app.use('/api/monitoring', siteMonitoringRoutes)
+app.use('/api/monitoring', siteMonitoringRoutes(pools))
 app.use('/api', crimeStatisticsRoutes(pools))
 app.use('/api', crimePredictionRoutes(pools))
 app.use('/api', serialKillerPatternsRoutes(pools))
@@ -313,6 +320,11 @@ app.get('/api/health/detailed', requireAdmin, (_req, res) => {
 
 // ── SPA fallback (production) ─────────────────────────────────────────────────
 const __dirname = dirname(fileURLToPath(import.meta.url))
+// Persisted user uploads (affiliate images, etc.) served with long cache + CORS
+// so sites like CardSparky can embed them cross-origin.
+app.use('/uploads', (req, res, next) => { res.set('Access-Control-Allow-Origin', '*'); next() },
+  express.static(join(__dirname, 'uploads'), { maxAge: '365d', immutable: true }))
+
 const distPath = join(__dirname, 'dist')
 app.use(express.static(distPath))
 app.get('*', (_req, res, next) => {
@@ -331,4 +343,16 @@ app.listen(PORT, '0.0.0.0', () => {
   logger.info(`Denick server running on port ${PORT}`)
   logger.info(`${DB_LIST.length} databases, ${HOT_DBS.size} hot (${HOT_CONN} conns) + ${DB_LIST.length - HOT_DBS.size} standard (${CONN_PER_DB} conns) = ${TOTAL_CONN_BUDGET} max connections`)
   logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`)
+
+  // Optional scheduled manufacturer-news RSS fetch into the pending review queue.
+  // Off by default; enable with NEWS_RSS_AUTOFETCH=true (interval hours configurable).
+  if (process.env.NEWS_RSS_AUTOFETCH === 'true') {
+    const hrs = Math.max(1, parseInt(process.env.NEWS_RSS_INTERVAL_HOURS || '6', 10))
+    const tick = () => runNewsFetch(pools)
+      .then(s => logger.info(`News RSS fetch: ${s.inserted} new, ${s.skipped} skipped, ${s.feeds} feeds`))
+      .catch(e => logger.error(`News RSS fetch failed: ${e.message}`))
+    setInterval(tick, hrs * 3600 * 1000)
+    setTimeout(tick, 30000) // first run shortly after boot
+    logger.info(`News RSS auto-fetch enabled (every ${hrs}h)`)
+  }
 })

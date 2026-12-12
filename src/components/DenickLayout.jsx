@@ -28,19 +28,20 @@ const ALL_NAV_GROUPS = [
   { label: 'PROJECTS', sites: 'all', items: [
     { key: 'projects', path: '/projects', label: 'Project Tracker', icon: '📋' },
   ]},
-  { label: 'CONTENT', sites: [1, 2, 3, 4], items: [
+  { label: 'CONTENT', cap: 'content', items: [
     { key: 'announcements', path: '/content/announcements', label: 'Announcements', icon: '📢' },
     { key: 'tips', path: '/content/tips', label: 'Tips', icon: '💡' },
+    { key: 'news', path: '/content/news', label: 'Hobby News', icon: '📰' },
     { key: 'affiliates', path: '/content/affiliates', label: 'Affiliates', icon: '🔗' },
   ]},
-  { label: 'SOCIAL MEDIA', sites: [1, 2, 3, 4], items: [
+  { label: 'SOCIAL MEDIA', cap: 'social', items: [
     { key: 'social-accounts', path: '/social/accounts', label: 'Accounts', icon: '📱' },
     { key: 'social-posts', path: '/social/posts', label: 'Posts', icon: '✍️' },
     { key: 'social-calendar', path: '/social/calendar', label: 'Calendar', icon: '📅' },
     { key: 'social-analytics', path: '/social/analytics', label: 'Analytics', icon: '📊' },
     { key: 'social-reddit', path: '/social/reddit', label: 'Reddit', icon: '🔗' },
   ]},
-  { label: 'SOCCER BEACON', sites: [4], items: [
+  { label: 'SOCCER BEACON', cap: 'soccer', items: [
     { key: 'pp-leagues', path: '/pp/leagues', label: 'Leagues', icon: '🏆' },
     { key: 'pp-teams', path: '/pp/teams', label: 'Teams', icon: '👕' },
     { key: 'pp-players', path: '/pp/players', label: 'Players', icon: '🧑' },
@@ -48,14 +49,14 @@ const ALL_NAV_GROUPS = [
     { key: 'pp-articles', path: '/pp/articles', label: 'Articles', icon: '📰' },
     { key: 'pp-sync', path: '/pp/sync', label: 'API Sync', icon: '📡' },
   ]},
-  { label: 'SEO', sites: [1, 2, 3, 4], items: [
+  { label: 'SEO', cap: 'seo', items: [
     { key: 'seo-research', path: '/seo/research', label: 'Research', icon: '🎯' },
     { key: 'seo-audit', path: '/seo/audit', label: 'Audit', icon: '🔍' },
   ]},
-  { label: 'ANALYTICS', sites: [1, 2, 3, 4], items: [
+  { label: 'ANALYTICS', cap: 'analytics', items: [
     { key: 'analytics', path: '/analytics', label: 'Content Analytics', icon: '📈' },
   ]},
-  { label: 'MONITORING', sites: [1, 2, 3, 4, 5], items: [
+  { label: 'MONITORING', cap: 'monitoring', items: [
     { key: 'system-metrics', path: '/monitoring/system', label: 'System Metrics', icon: '🖥️' },
     { key: 'rank-tracking', path: '/monitoring/rank-tracking', label: 'Rank Tracking', icon: '🎯' },
     { key: 'search-console', path: '/monitoring/search-console', label: 'Search Console', icon: '🔍' },
@@ -81,7 +82,6 @@ const ALL_NAV_GROUPS = [
     { key: 'sites', path: '/manage/sites', label: 'Sites', icon: '🌐' },
     { key: 'plan-requests', path: '/manage/plan-requests', label: 'Plan Requests', icon: '⬆️' },
     { key: 'environment', path: '/manage/environment', label: 'Environment', icon: '⚙️' },
-    { key: 'data-migration', path: '/manage/data-migration', label: 'Data Migration', icon: '🔄' },
   ]},
 ]
 
@@ -138,8 +138,19 @@ export default function DenickLayout({ topbarRight, children }) {
   const { sites, activeSite, setActiveSite } = useSite()
   const { theme, toggleTheme } = useTheme()
 
-  // Filter nav groups based on active site
-  const NAV_GROUPS = ALL_NAV_GROUPS.filter(g => g.sites === 'all' || (activeSite && g.sites.includes(activeSite.id)))
+  // Filter nav groups by the active site's capabilities. Groups marked
+  // sites:'all' always show. Capability groups show when the site's flag is
+  // enabled; standard modules default on for sites with no capability data,
+  // while the opt-in soccer module stays hidden unless explicitly enabled.
+  const NAV_GROUPS = ALL_NAV_GROUPS.filter(g => {
+    if (g.sites === 'all') return true
+    if (!g.cap) return false
+    const caps = activeSite?.capabilities
+    const on = v => v === true || v === 1
+    if (!caps) return g.cap !== 'soccer'
+    if (g.cap === 'soccer') return on(caps.soccer)
+    return caps[g.cap] === undefined ? true : on(caps[g.cap])
+  })
 
   // Close the mobile drawer whenever the route changes.
   // eslint-disable-next-line react-hooks/set-state-in-effect

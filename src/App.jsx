@@ -20,10 +20,10 @@ import SocialAnalytics from './pages/social/SocialAnalytics'
 import RedditManager from './pages/social/RedditManager'
 import ContentManager from './pages/content/ContentManager'
 import AffiliateManager from './pages/content/AffiliateManager'
+import NewsManager from './pages/content/NewsManager'
 import SeoResearch from './pages/seo/SeoResearch'
 import SeoAuditChecklist from './pages/seo/SeoAuditChecklist'
 import AnalyticsDashboard from './pages/analytics/AnalyticsDashboard'
-import DataMigration from './pages/manage/DataMigration'
 import SiteSettings from './pages/manage/SiteSettings'
 import PlanRequests from './pages/manage/PlanRequests'
 import LogoSettings from './pages/manage/LogoSettings'
@@ -111,6 +111,7 @@ function AppContent() {
         {/* Content */}
         <Route path="/content/announcements" element={<ContentManager />} />
         <Route path="/content/tips" element={<ContentManager />} />
+        <Route path="/content/news" element={<NewsManager />} />
         <Route path="/content/affiliates" element={<AffiliateManager />} />
         {/* Social */}
         <Route path="/social/accounts" element={<SocialMediaManager />} />
@@ -146,7 +147,6 @@ function AppContent() {
         <Route path="/pp/sync" element={<PPSync />} />
         {/* Site Management */}
         <Route path="/manage/logo" element={<LogoSettings />} />
-        <Route path="/manage/data-migration" element={<DataMigration />} />
         <Route path="/manage/sites" element={<SiteSettings />} />
         <Route path="/manage/plan-requests" element={<PlanRequests />} />
         <Route path="/manage/environment" element={<EnvironmentViewer />} />
