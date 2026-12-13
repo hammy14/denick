@@ -182,8 +182,16 @@ if $DRY; then
 else
   ROOT_CODE="$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/?cb=$RANDOM" || echo 000)"
   [ "$ROOT_CODE" = "200" ] && ok "site root: 200" || warn "site root returned $ROOT_CODE"
-  API_CODE="$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/api/health" || echo 000)"
-  [ "$API_CODE" = "200" ] && ok "/api/health: 200" || warn "/api/health returned $API_CODE"
+  # The app opens ~29 DB pools on boot (several seconds), so poll health after a
+  # restart rather than checking once — a single immediate check races the boot.
+  API_CODE=000
+  for i in $(seq 1 10); do
+    API_CODE="$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/api/health?cb=$RANDOM" || echo 000)"
+    [ "$API_CODE" = "200" ] && break
+    [ "$i" -eq 1 ] && info "waiting for API to come up…"
+    sleep 3
+  done
+  [ "$API_CODE" = "200" ] && ok "/api/health: 200" || warn "/api/health returned $API_CODE after ~30s (check: ssh $ALIAS, then pm2 logs $PM2_NAME)"
   if [ -n "${ASSET:-}" ] && ! $BACKEND_ONLY; then
     A_CODE="$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN/$ASSET" || echo 000)"
     [ "$A_CODE" = "200" ] && ok "new asset reachable: $ASSET" || warn "new asset $ASSET returned $A_CODE"
