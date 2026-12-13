@@ -66,6 +66,18 @@ async function ensureSitesTable(pool) {
 // Default capabilities used for fallback responses and newly created sites.
 export const DEFAULT_CAPABILITIES = { content: true, social: true, seo: true, analytics: true, monitoring: true, soccer: false }
 
+// Standard social platforms seeded (empty + inactive) for a new site so the
+// Social manager immediately lists the platforms to configure.
+// icon is an ASCII slug (not an emoji) — the Social DB column is not utf8mb4.
+const SOCIAL_PLACEHOLDERS = [
+  { platform: 'Facebook',  icon: 'facebook' },
+  { platform: 'Instagram', icon: 'instagram' },
+  { platform: 'Twitter',   icon: 'twitter' },
+  { platform: 'YouTube',   icon: 'youtube' },
+  { platform: 'TikTok',    icon: 'tiktok' },
+  { platform: 'Reddit',    icon: 'reddit' },
+]
+
 export default function sitesRoutes(pools) {
   const r = Router()
   // Get the Auth database pool - it's the first one in the list
@@ -86,6 +98,26 @@ export default function sitesRoutes(pools) {
       caps = { ...DEFAULT_CAPABILITIES, soccer: site.name === 'SoccerBeacon' }
     }
     return { ...site, capabilities: caps }
+  }
+
+  // Seed sensible, idempotent defaults for a newly created site so each enabled
+  // module is immediately usable. Currently only social placeholders: the other
+  // modules (content/SEO/monitoring) intentionally start empty, since seeding
+  // dummy articles or keywords would just be noise the admin has to delete.
+  const provisionSiteDefaults = async (siteId, caps) => {
+    if (!caps?.social) return
+    const social = pools['tex7275_Social']
+    if (!social) return
+    // Idempotent: only seed when the site has no social accounts yet.
+    const [rows] = await social.query('SELECT COUNT(*) AS n FROM social_accounts WHERE site_id = ?', [siteId]).catch(() => [[{ n: 1 }]])
+    if (rows[0].n !== 0) return
+    for (let i = 0; i < SOCIAL_PLACEHOLDERS.length; i++) {
+      const p = SOCIAL_PLACEHOLDERS[i]
+      await social.query(
+        'INSERT INTO social_accounts (site_id, platform, handle, profile_url, icon, is_active, display_order) VALUES (?, ?, ?, ?, ?, 0, ?)',
+        [siteId, p.platform, '', '', p.icon, i]
+      ).catch(() => {})
+    }
   }
 
   // List all sites (no auth required - needed for site selector on login page)
@@ -132,6 +164,9 @@ export default function sitesRoutes(pools) {
         ? req.body.capabilities
         : { ...DEFAULT_CAPABILITIES }
       await getAuthPool().query('UPDATE sites SET capabilities = ? WHERE id = ?', [JSON.stringify(caps), result.insertId]).catch(() => {})
+      // Auto-provision module defaults (social placeholders) so the new site is
+      // immediately usable. Non-fatal: a provisioning hiccup must not fail create.
+      await provisionSiteDefaults(result.insertId, caps).catch(() => {})
       res.json({ ok: true, id: result.insertId })
     } catch (err) { sendError(res, err) }
   })
