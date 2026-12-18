@@ -3,11 +3,16 @@ import { vStr, vInt, vFloat, vEnum, requireAuth, sendError, getPool } from './_h
 import { logActivity } from './activity.js'
 
 const PT_SHIRT_WEIGHTS = { XS: 1, S: 3, M: 8, L: 20, XL: 40 }
+// Curated base list; unioned at request time with models actually recorded on
+// tasks, so a new Kiro model self-registers the first time it's used.
+const PT_BASE_MODELS = ['Auto','Claude Opus 4.8','Claude Sonnet 4.5','Claude Sonnet 4','Claude Haiku 4.5','Deepseek 3.2','MiniMax M2.5','MiniMac M2.1','GLM 5','Qwen3 Coder Next']
 const PT_SHIRT_LABEL = score =>
   score <= 10 ? 'XS' : score <= 25 ? 'S' : score <= 50 ? 'M' : score <= 100 ? 'L' : 'XL'
 
 async function ensureProjectTracker(pool) {
   await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Idea'`).catch(() => {})
+  // Model is a free-text label (not an ENUM) so new Kiro models never need a migration.
+  await pool.query(`ALTER TABLE tasks MODIFY COLUMN model VARCHAR(100) DEFAULT 'Auto'`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN plan TEXT`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN done TEXT`).catch(() => {})
   await pool.query(`ALTER TABLE projects ADD COLUMN site_id INT`).catch(() => {})
@@ -36,6 +41,20 @@ export default function projectTrackerRoutes(pools) {
 
   // Run migrations once at startup
   ensureProjectTracker(pt()).catch(() => {})
+
+  // Model options: curated base list unioned with values already used on tasks.
+  // New Kiro models appear automatically — no schema change, no code edit.
+  r.get('/pt/models', requireAuth, async (req, res) => {
+    try {
+      const [rows] = await pt().query(`SELECT DISTINCT model FROM tasks WHERE model IS NOT NULL AND model <> ''`)
+      const used = rows.map(row => row.model)
+      const merged = [...new Set([...PT_BASE_MODELS, ...used])]
+      const rest = merged.filter(m => m !== 'Auto').sort((a, b) => a.localeCompare(b))
+      res.json(['Auto', ...rest])
+    } catch (err) {
+      sendError(res, err)
+    }
+  })
 
   // Projects
   r.get('/pt/projects', requireAuth, async (req, res) => {

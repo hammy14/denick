@@ -1,0 +1,390 @@
+---
+inclusion: manual
+---
+
+# Project Tracker - Project & Task Creation Steering File
+
+## Purpose
+
+This steering file provides a consistent, repeatable process for creating projects and tasks in the Project Tracker database. Reference this file (`#project-creation`) in any session to ensure uniform project/task creation regardless of context.
+
+---
+
+## Prompt Examples
+
+Reference this file, name the site + area, and list your bullets. The AI reviews the code, tags each task (🔴 system issue / 🟢 your ask / 🔵 recommendation), organizes phases, sets `est_hours` (human time), then shows an approval plan and asks questions BEFORE building. `actual_hours` is left empty on purpose.
+
+```
+#project-creation Create a project for Denick — Research Tab enhancements:
+- add CSV export to the research table
+- save searches so I can re-run them
+- the keyword save button seems broken
+```
+
+```
+#project-creation New project for CaseCipher — Cold Case Map:
+- cluster pins when zoomed out
+- filter by decade and state
+- mobile layout is cramped
+```
+
+Plan only (review without building):
+
+```
+#project-creation Denick — Saved Searches, plan only:
+- save searches, name them, re-run them
+```
+
+Build then work immediately (pairs with `#work-tasks`):
+
+```
+#project-creation #work-tasks Create a project for SoccerBeacon — Match Center:
+- live score widget
+- team comparison page
+Then work Phase 1 once I approve.
+```
+
+> Requires the API server running at `http://localhost:3001` (`npm run dev`).
+
+---
+
+## API Connection (preferred — do NOT write to the DB directly)
+
+Projects and tasks are created through the Project Tracker REST API, not direct SQL. The API validates input, writes the activity log, and recalculates project shirt size automatically. Direct DB inserts skip all of that.
+
+- **Base URL**: `http://localhost:3001/api`
+- **Endpoints**: `POST /pt/projects`, `POST /pt/tasks`
+- **Auth**: `Authorization: Bearer <token>` — sign a short-lived admin JWT at runtime using `JWT_SECRET` from `.env` (never hardcode a token)
+
+```javascript
+import jwt from 'jsonwebtoken'
+import dotenv from 'dotenv'
+dotenv.config()
+
+const API_BASE = process.env.PT_API_BASE || 'http://localhost:3001/api'
+const token = jwt.sign({ id: 1, role: 'admin', name: 'Kiro' }, process.env.JWT_SECRET, { expiresIn: '1h' })
+
+async function api(path, body) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body)
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(`${path} failed: ${data.error || res.status}`)
+  return data
+}
+```
+
+---
+
+## Site IDs
+
+| ID | Site |
+|----|------|
+| 1  | CardSparky |
+| 2  | CaseCipher |
+| 3  | Denick |
+| 4  | SoccerBeacon |
+| 5  | CardVaultIndex |
+| 6  | Dark History America |
+
+---
+
+## Project Schema
+
+`POST /pt/projects` with JSON body:
+
+```json
+{ "name": "...", "description": "...", "status": "Active", "site_id": 3 }
+```
+
+| Field | Type | Options | Notes |
+|-------|------|---------|-------|
+| name | string | Required | Clear, descriptive project name |
+| description | string | Required | Comprehensive description of scope and goals |
+| status | enum | Active, In Progress, On Hold, Completed, Cancelled | Default: Active |
+| site_id | int | 1-6 | See Site IDs table above |
+
+Returns `{ ok: true, id }` — capture `id` to use as `project_id` for tasks.
+
+---
+
+## Task Schema
+
+`POST /pt/tasks` with JSON body (one call per task):
+
+```json
+{
+  "project_id": 42, "title": "...", "description": "...",
+  "type": "Enhancement", "status": "Backlog", "priority": "High",
+  "shirt_size": "M", "assignee": "Erico", "phase": 1,
+  "est_hours": 8, "model": "Auto", "plan": "1. ...\n2. ..."
+}
+```
+
+| Field | Type | Options | Notes |
+|-------|------|---------|-------|
+| project_id | int | Required | Links to parent project (from project create response) |
+| title | string | Required | Clear, action-oriented task name |
+| description | string | Required | Detailed explanation of what needs to be done |
+| type | enum | Enhancement, Bug, Change Request | Default: Enhancement |
+| status | enum | Idea, Backlog, In Progress, In Review, Done, Cancelled | Default: Backlog |
+| priority | enum | Low, Medium, High, Critical | See Priority Guidelines below |
+| shirt_size | enum | XS, S, M, L, XL | See Size Guidelines below |
+| assignee | string | Required | Person assigned (typically "Erico") |
+| phase | int | 1-10 | Phase number for phased approach |
+| est_hours | decimal | Required | **Hours for the HUMAN (Erico) to do this task.** Set at creation. |
+| actual_hours | decimal | **Leave unset at creation** | Filled in later by the work-tasks flow with the real time the AI took. See note below. |
+| model | string | Required | Set to the agent's current Kiro session model verbatim (e.g., "Claude Opus 4.8"), or "Auto". Free-text VARCHAR, not an enum — unknown values self-register and appear in the tracker's model dropdown via `GET /api/pt/models`, so a new Kiro model never needs a schema or code change. |
+| plan | string | Required | Step-by-step implementation plan |
+
+### est_hours vs actual_hours
+
+- **est_hours** = your up-front estimate of how long it would take *you (the human)* to build it. Always set this when creating the task.
+- **actual_hours** = the *measured wall-clock time the AI actually spent* completing the task. Do NOT set or guess this at creation — leave it empty. It gets written automatically when the task is worked via the `#work-tasks` flow.
+
+### Optional Task Fields
+
+| Field | Type | Notes |
+|-------|------|-------|
+| release_id | int | Links to a release |
+| done | string | Notes on what was accomplished |
+| sort_order | int | Display order (default: 0) |
+| impact | int (1-5) | Business impact score |
+| effort | int (1-5) | Implementation effort score |
+| checklist | JSON | Subtask checklist items |
+
+Returns `{ ok: true, id }`.
+
+---
+
+## Priority Guidelines
+
+| Priority | When to Use | Examples |
+|----------|-------------|----------|
+| **Critical** | Blocking other work, security issue, data loss risk, or core feature broken | Auth broken, data corruption, revenue-blocking |
+| **High** | Important for operations, should be done soon, significant user impact | Missing CRUD endpoints, major UX issues |
+| **Medium** | Important but not urgent, improves quality/experience | Performance optimization, UI polish |
+| **Low** | Nice to have, minor improvement, can be deferred | Small styling tweaks, documentation updates |
+
+---
+
+## Size Guidelines
+
+| Size | Hours Range | When to Use |
+|------|-------------|-------------|
+| **XS** | 1-2 hours | Config changes, simple text updates, single-file fixes |
+| **S** | 2-4 hours | Small component changes, simple bug fixes, single endpoint |
+| **M** | 4-8 hours | Medium features, multi-file changes, moderate complexity |
+| **L** | 8-16 hours | Large features, multiple components, complex logic |
+| **XL** | 16+ hours | Full systems, major refactors, multi-day efforts |
+
+---
+
+## Hour Estimation Guidelines
+
+### Est Hours (Human) — set at creation
+- This is how long it would take **Erico (the human)** to do the task by hand.
+- Factor in: research, design decisions, testing, code review, debugging.
+- Include time for edge cases and error handling.
+- Account for context-switching and documentation.
+
+### Actual Hours (AI) — recorded when worked, NOT at creation
+- This is the **real measured time the AI spent** completing the task during the `#work-tasks` flow.
+- Never estimate or pre-fill this at creation — leave it empty so the comparison of human-estimate vs actual-AI-time stays meaningful.
+- The work-tasks flow times each task and writes this value automatically.
+
+---
+
+## Phase Organization
+
+Break projects into logical phases:
+
+| Phase | Purpose | Typical Duration |
+|-------|---------|-----------------|
+| Phase 1 | Foundation / Blocking work | Weeks 1-2 |
+| Phase 2 | Core features / Main functionality | Weeks 3-4 |
+| Phase 3 | Advanced features / Enhancements | Weeks 5-6 |
+| Phase 4 | Testing / Optimization / Polish | Weeks 7-8 |
+
+### Phase Principles
+- Each phase should be independently deliverable
+- Earlier phases should not depend on later phases
+- Group related tasks in the same phase
+- Critical/blocking tasks always go in Phase 1
+- Testing and optimization tasks go in the final phase
+
+---
+
+## Preview & Approval (REQUIRED — do not build until approved)
+
+Never generate or run the creation script until the user has seen and approved the plan. Always present the full plan first using the format below, then wait for explicit approval.
+
+### Source Color Legend
+
+Every task is tagged with a colored pill showing where it came from:
+
+| Pill | Source | Meaning |
+|------|--------|---------|
+| 🔴 | System Issue | A bug, broken behavior, or problem the AI found while reviewing code (not requested by the user) |
+| 🟢 | Your Ask | A task that comes directly from the user's bullet points |
+| 🔵 | Recommendation | An improvement the AI is proposing on top of what was asked |
+
+### Approval Plan Format
+
+Present the plan grouped by phase, in the exact order tasks will be worked. Each task line shows its pill, title, priority, and size:
+
+```
+PROJECT: Denick Research Tab Enhancements 06252026   (Site: Denick / id 3)
+
+── Phase 1: Foundation ──────────────────────────────
+🔴 Fix broken SEO keyword save endpoint        [Critical · S]
+🟢 Add CSV export to research table            [High · M]
+🔵 Add caching layer for keyword lookups       [Medium · M]
+
+── Phase 2: Core Features ───────────────────────────
+🟢 Build saved-searches panel                  [High · L]
+🔵 Add bulk tag editor                         [Medium · M]
+
+Totals: 5 tasks · 🔴1 🟢2 🔵2 · est ~34h human / ~17h AI · project size: M
+```
+
+### Ask Questions Before Building
+
+If anything is ambiguous, ask before generating the script. Common questions:
+- Priority or phase placement for a vague bullet point
+- Whether a 🔵 recommendation should be included or dropped
+- Scope boundaries ("does 'improve search' include filters, or just the query box?")
+- Which site, if not stated
+
+Only after the user approves (and answers any open questions) generate the script per the template below.
+
+---
+
+## Creation Script Template
+
+Every project creation uses this API-based Node.js script pattern. It creates the project, then each task, via the REST API (validation + activity log + shirt-size recalc happen server-side). Note `est_hours` is set; `actual_hours` is intentionally omitted.
+
+```javascript
+#!/usr/bin/env node
+import jwt from 'jsonwebtoken'
+import dotenv from 'dotenv'
+dotenv.config()
+
+const API_BASE = process.env.PT_API_BASE || 'http://localhost:3001/api'
+const token = jwt.sign({ id: 1, role: 'admin', name: 'Kiro' }, process.env.JWT_SECRET, { expiresIn: '1h' })
+
+async function api(path, body) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body)
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(`${path} failed: ${data.error || res.status}`)
+  return data
+}
+
+const PROJECT = {
+  name: 'Project Name MMDDYYYY',
+  description: 'Comprehensive description...',
+  status: 'Active',
+  site_id: 1  // See Site IDs
+}
+
+const TASKS = [
+  {
+    title: 'Task Title',
+    description: 'Detailed description...',
+    type: 'Enhancement',
+    status: 'Backlog',
+    priority: 'High',
+    shirt_size: 'M',
+    assignee: 'Erico',
+    phase: 1,
+    est_hours: 8,           // HUMAN estimate — actual_hours is left out on purpose
+    model: 'Claude Opus 4.8', // the agent's current Kiro session model, verbatim
+    plan: '1. Step one\n2. Step two\n3. Step three'
+  }
+]
+
+async function main() {
+  try {
+    const { id: projectId } = await api('/pt/projects', PROJECT)
+    console.log(`Created project ${projectId}: ${PROJECT.name}`)
+
+    let count = 0
+    for (const task of TASKS) {
+      await api('/pt/tasks', { ...task, project_id: projectId })
+      count++
+    }
+    // Project shirt size is recalculated server-side after each task insert.
+    console.log(`Done — project ${projectId} created with ${count} tasks`)
+  } catch (err) {
+    console.error('Error:', err.message)
+    process.exit(1)
+  }
+}
+
+main()
+```
+
+> The API server (`http://localhost:3001`) must be running. If it isn't, start it with `npm run dev` before executing the script.
+
+---
+
+## Naming Conventions
+
+- **Project Name**: `{SiteName} {Feature Area} {MMDDYYYY}` (e.g., "Denick Research Tab Enhancements 06082026")
+- **Script File**: `create-{site}-{feature}-{date}.js` (e.g., "create-denick-research-enhancements-06082026.js")
+- **Task Titles**: Action-oriented, clear scope (e.g., "Implement Full CRUD Endpoints for SEO Keywords")
+
+---
+
+## Workflow: Creating a Project
+
+1. **Define scope** - What feature/area are you enhancing?
+2. **Review existing code** - Understand current implementation, find 🔴 system issues
+3. **Categorize tasks** - Tag each as 🔴 system issue, 🟢 your ask, or 🔵 recommendation
+4. **Organize into phases** - Group by dependency and priority; phase order = work order
+5. **Estimate hours** - Be realistic about effort
+6. **Write plans** - Step-by-step for each task
+7. **Present Preview & Approval plan** - Show phases, pills, totals (see section above)
+8. **Ask questions** - Resolve any ambiguity before building
+9. **Wait for approval** - Do NOT proceed until the user approves
+10. **Generate script** - Follow the template above
+11. **Execute script** - `node create-{site}-{feature}-{date}.js`
+12. **Verify in UI** - Check Project Tracker dashboard
+
+---
+
+## Checklist Before Execution
+
+- [ ] Preview & Approval plan was shown with phases, pills (🔴🟢🔵), and totals
+- [ ] All open questions answered and user gave explicit approval to build
+- [ ] Project name includes date and site reference
+- [ ] All tasks have: title, description, type, status, priority, size, assignee, phase, est_hours (human), model, plan
+- [ ] actual_hours is NOT set at creation (left empty for the work-tasks flow)
+- [ ] Phases are logical and sequential
+- [ ] Critical/blocking tasks are in Phase 1
+- [ ] Hour estimates are realistic
+- [ ] Plans have numbered steps (minimum 5 steps per task)
+- [ ] Assignee is set (default: "Erico")
+- [ ] Model is set to the agent's current Kiro session model verbatim (fallback: "Auto")
+- [ ] Site ID matches the target site
+- [ ] Script calls the REST API (not direct DB) and signs the token from JWT_SECRET (never hardcode)
+- [ ] API server is running at http://localhost:3001
+
+---
+
+## Quick Reference: Common Field Values
+
+```
+Type:      Enhancement | Bug | Change Request
+Status:    Backlog (default for new tasks)
+Priority:  Critical | High | Medium | Low
+Size:      XS | S | M | L | XL
+Assignee:  Erico
+Model:     the agent's current Kiro session model verbatim (e.g., Claude Opus 4.8), or Auto
+```

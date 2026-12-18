@@ -18,6 +18,24 @@ function Portal({ children }) {
 
 const API = `${API_BASE}/api/pt`
 
+// Fallback list used until /pt/models responds. The endpoint unions this with
+// any model values actually recorded on tasks, so new Kiro models appear
+// automatically without editing this file.
+const BASE_MODELS = ['Auto','Claude Opus 4.8','Claude Sonnet 4.5','Claude Sonnet 4','Claude Haiku 4.5','Deepseek 3.2','MiniMax M2.5','MiniMac M2.1','GLM 5','Qwen3 Coder Next']
+
+function useModels() {
+  const [models, setModels] = useState(BASE_MODELS)
+  useEffect(() => {
+    let active = true
+    authFetch(`${API}/models`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(list => { if (active && Array.isArray(list) && list.length) setModels(list) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+  return models
+}
+
 const SHIRT_COLORS = { XS: 'var(--green)', S: 'var(--blue)', M: 'var(--yellow)', L: 'var(--orange)', XL: 'var(--red)' }
 const TYPE_ICONS   = { Enhancement: '🚀', Bug: '🐛', 'Change Request': '🔄' }
 const STATUS_COLORS = {
@@ -71,6 +89,7 @@ function useApi(url) {
 // Renders as an expanded row directly below the selected project row.
 function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
   const [project, setProject] = useState(initialProject)
+  const models = useModels()
   const [editingField, setEditingField] = useState(null)
   const [tasks, setTasks] = useState([])
   const [releases, setReleases] = useState([])
@@ -85,6 +104,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
   const [sortColumn, setSortColumn] = useState(null)
   const [sortDirection, setSortDirection] = useState('asc')
   const [collapsedGroups, setCollapsedGroups] = useState(new Set())
+  const [groupBy, setGroupBy] = useState('phase')
   const [sizeSuggestion, setSizeSuggestion] = useState(null)
   const [suggestingSize, setSuggestingSize] = useState(false)
   const showToast = useToast()
@@ -242,12 +262,29 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
     return true
   })
 
-  // Group tasks by status in order
-  const groupedTasks = TASK_STATUSES.reduce((acc, status) => {
-    const group = filteredTasks.filter(t => t.status === status)
-    if (group.length > 0) acc.push({ status, tasks: group })
-    return acc
-  }, [])
+  // Group tasks by phase (default) or status. Each group carries a stable key,
+  // display label, and color so the header/collapse logic stays generic.
+  const toPhase = t => (t.phase == null || t.phase === '' ? null : parseInt(t.phase))
+  let groupedTasks
+  if (groupBy === 'status') {
+    groupedTasks = TASK_STATUSES.reduce((acc, status) => {
+      const group = filteredTasks.filter(t => t.status === status)
+      if (group.length > 0) acc.push({ key: status, label: status, color: STATUS_COLORS[status], tasks: group })
+      return acc
+    }, [])
+  } else {
+    const phases = [...new Set(filteredTasks.map(toPhase))].sort((a, b) => {
+      if (a == null) return 1
+      if (b == null) return -1
+      return a - b
+    })
+    groupedTasks = phases.map(ph => ({
+      key: ph == null ? 'phase-none' : `phase-${ph}`,
+      label: ph == null ? 'No Phase' : `Phase ${ph}`,
+      color: 'var(--blue)',
+      tasks: filteredTasks.filter(t => toPhase(t) === ph),
+    }))
+  }
 
   // Sort tasks within each group
   const sortedGroupedTasks = groupedTasks.map(group => ({
@@ -390,7 +427,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                   { key: 'status',     opts: ['Idea','Backlog','In Progress','In Review','Done','Cancelled'] },
                   { key: 'priority',   opts: ['Low','Medium','High','Critical'] },
                   { key: 'shirt_size', opts: ['XS','S','M','L','XL'] },
-                  { key: 'model',      opts: ['Auto','Claude Sonnet 4.5','Claude Sonnet 4','Claude Haiku 4.5','Deepseek 3.2','MiniMax M2.5','MiniMac M2.1','GLM 5','Qwen3 Coder Next'] },
+                  { key: 'model',      opts: models },
                 ].map(f => (
                   <select key={f.key} className="opp-filter" style={{ width: '100%' }}
                     value={(addingTask && addingTask[f.key]) || newTask[f.key]}
@@ -484,6 +521,14 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                 ✕ Clear
               </button>
             )}
+            <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              Group by
+              <select value={groupBy} onChange={e => { setGroupBy(e.target.value); setCollapsedGroups(new Set()) }}
+                style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', border: '1px solid var(--gray-200)', borderRadius: 4, background: 'var(--card)', color: 'var(--text)', cursor: 'pointer', fontWeight: 600 }}>
+                <option value="phase">Phase</option>
+                <option value="status">Status</option>
+              </select>
+            </label>
             <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>
               {filteredTasks.length} of {(Array.isArray(tasks) ? tasks : []).length} tasks
             </span>
@@ -509,18 +554,18 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
               </thead>
               <tbody>
                 {filteredTasks.length > 0 ? sortedGroupedTasks.map(group => (
-                  <React.Fragment key={group.status}>
-                    {/* Status group header */}
-                    <tr style={{ cursor: 'pointer' }} onClick={() => setCollapsedGroups(prev => { const next = new Set(prev); next.has(group.status) ? next.delete(group.status) : next.add(group.status); return next })}>
-                      <td colSpan={11} style={{ padding: '0.5rem 0.75rem', background: `${STATUS_COLORS[group.status]}11`, borderBottom: `2px solid ${STATUS_COLORS[group.status]}44`, borderTop: '1px solid var(--border)' }}>
+                  <React.Fragment key={group.key}>
+                    {/* Group header (phase or status) */}
+                    <tr style={{ cursor: 'pointer' }} onClick={() => setCollapsedGroups(prev => { const next = new Set(prev); next.has(group.key) ? next.delete(group.key) : next.add(group.key); return next })}>
+                      <td colSpan={11} style={{ padding: '0.5rem 0.75rem', background: `${group.color}11`, borderBottom: `2px solid ${group.color}44`, borderTop: '1px solid var(--border)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: collapsedGroups.has(group.status) ? 'rotate(-90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▼</span>
-                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: STATUS_COLORS[group.status], textTransform: 'uppercase', letterSpacing: '0.04em' }}>{group.status}</span>
+                          <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: collapsedGroups.has(group.key) ? 'rotate(-90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▼</span>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 700, color: group.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{group.label}</span>
                           <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>({group.tasks.length})</span>
                         </div>
                       </td>
                     </tr>
-                    {!collapsedGroups.has(group.status) && group.tasks.map((t, idx) => (
+                    {!collapsedGroups.has(group.key) && group.tasks.map((t, idx) => (
                   <React.Fragment key={t.id}>
                   <tr
                     draggable
@@ -568,7 +613,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                     <td style={{ padding: '0.5rem 0.75rem' }}>
                       <select value={t.model || 'Auto'} onChange={e => updateTaskField(t, 'model', e.target.value)}
                         style={{ fontSize: '0.72rem', padding: '0.2rem 0.4rem', border: '1px solid var(--gray-200)', borderRadius: 4, background: 'var(--gray-50)', cursor: 'pointer', width: '100%' }}>
-                        {['Auto','Claude Sonnet 4.5','Claude Sonnet 4','Claude Haiku 4.5','Deepseek 3.2','MiniMax M2.5','MiniMac M2.1','GLM 5','Qwen3 Coder Next'].map(o => <option key={o}>{o}</option>)}
+                        {models.map(o => <option key={o}>{o}</option>)}
                       </select>
                     </td>
                     <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
@@ -596,7 +641,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                               { key: 'status',     opts: ['Idea','Backlog','In Progress','In Review','Done','Cancelled'] },
                               { key: 'priority',   opts: ['Low','Medium','High','Critical'] },
                               { key: 'shirt_size', opts: ['XS','S','M','L','XL'] },
-                              { key: 'model',      opts: ['Auto','Claude Sonnet 4.5','Claude Sonnet 4','Claude Haiku 4.5','Deepseek 3.2','MiniMax M2.5','MiniMac M2.1','GLM 5','Qwen3 Coder Next'] },
+                              { key: 'model',      opts: models },
                             ].map(f => (
                               <select key={f.key} className="opp-filter" style={{ width: '100%' }}
                                 value={editingTask[f.key]}
@@ -1228,6 +1273,7 @@ function Tasks({ projects }) {
   const [bulkUpdates, setBulkUpdates] = useState({ status: '', priority: '', assignee: '' })
   const [showBulkConfirm, setShowBulkConfirm] = useState(false)
   const showToast = useToast()
+  const models = useModels()
 
   useEffect(() => { reloadReleases() }, [reloadReleases])
 
@@ -1420,7 +1466,7 @@ function Tasks({ projects }) {
                 { key: 'status',     label: 'Status',    opts: TASK_STATUSES },
                 { key: 'priority',   label: 'Priority',  opts: ['Low','Medium','High','Critical'] },
                 { key: 'shirt_size', label: 'Size',      opts: ['XS','S','M','L','XL'] },
-                { key: 'model',      label: 'Model',     opts: ['Auto','Claude Sonnet 4.5','Claude Sonnet 4','Claude Haiku 4.5','Deepseek 3.2','MiniMax M2.5','MiniMac M2.1','GLM 5','Qwen3 Coder Next'] },
+                { key: 'model',      label: 'Model',     opts: models },
               ].map(f => (
                 <div className="modal-field" key={f.key}>
                   <label>{f.label}</label>
