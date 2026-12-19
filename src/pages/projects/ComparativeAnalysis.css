@@ -1,0 +1,538 @@
+/**
+ * Comparative Analysis Styles
+ */
+
+.comparative-container {
+  padding: 2rem;
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  min-height: 100vh;
+}
+
+.comparative-header {
+  margin-bottom: 2rem;
+  text-align: center;
+}
+
+.comparative-header h1 {
+  font-size: 2.5rem;
+  color: #2c3e50;
+  margin-bottom: 0.5rem;
+}
+
+.comparative-header p {
+  font-size: 1.1rem;
+  color: #7f8c8d;
+}
+
+/* Filters */
+.comparative-filters {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin-bottom: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.filter-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.filter-group label {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #2c3e50;
+  font-size: 0.9rem;
+}
+
+.filter-group input {
+  padding: 0.75rem;
+  border: 1px solid #bdc3c7;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  margin-bottom: 0.5rem;
+  transition: border-color 0.3s;
+}
+
+.filter-group input:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.btn-primary,
+.btn-secondary {
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.btn-primary {
+  background: #3498db;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #2980b9;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+}
+
+.btn-secondary {
+  background: #ecf0f1;
+  color: #2c3e50;
+}
+
+.btn-secondary:hover {
+  background: #bdc3c7;
+  transform: translateY(-2px);
+}
+
+/* Tabs */
+.comparative-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+  background: white;
+  padding: 1rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  flex-wrap: wrap;
+}
+
+.tab {
+  padding: 0.75rem 1.5rem;
+  border: 2px solid transparent;
+  background: #ecf0f1;
+  color: #2c3e50;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s;
+}
+
+.tab:hover {
+  background: #bdc3c7;
+}
+
+.tab.active {
+  background: #3498db;
+  color: white;
+  border-color: #2980b9;
+}
+
+/* Content */
+.comparative-content {
+  background: white;
+  padding: 2rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  min-height: 400px;
+}
+
+.comparative-content h2 {
+  color: #2c3e50;
+  margin-bottom: 1.5rem;
+  font-size: 1.8rem;
+}
+
+.comparative-content h3 {
+  color: #34495e;
+  margin-bottom: 1rem;
+  font-size: 1.3rem;
+}
+
+.loading,
+.error {
+  padding: 2rem;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.loading {
+  color: #7f8c8d;
+}
+
+.error {
+  color: #e74c3c;
+  background: #fadbd8;
+  border-radius: 8px;
+}
+
+/* Regions Section */
+.regions-section,
+.crime-types-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.comparison-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+}
+
+.comparison-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.comparison-card h3 {
+  color: white;
+  margin-top: 0;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.summary p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* Time Periods Section */
+.time-periods-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.periods-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.period-card {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+  border-left: 4px solid #3498db;
+}
+
+.period-card h3 {
+  color: #2c3e50;
+  margin-top: 0;
+}
+
+.period-card p {
+  margin: 0.5rem 0;
+  color: #34495e;
+}
+
+.change-percentage {
+  background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.change-percentage h3 {
+  color: white;
+  margin: 0;
+}
+
+.comparison-table {
+  margin-top: 2rem;
+  overflow-x: auto;
+}
+
+.comparison-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.comparison-table th,
+.comparison-table td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.comparison-table th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.comparison-table tr:hover {
+  background: #ecf0f1;
+}
+
+/* Benchmarks Section */
+.benchmarks-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.benchmarks-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.benchmarks-table th,
+.benchmarks-table td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.benchmarks-table th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.benchmarks-table tr:hover {
+  background: #ecf0f1;
+}
+
+/* Metrics Section */
+.metrics-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.metrics-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.metrics-table th,
+.metrics-table td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.metrics-table th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.metrics-table tr:hover {
+  background: #ecf0f1;
+}
+
+/* Trends Section */
+.trends-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.trends-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+}
+
+.trend-card {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+  border-left: 4px solid #e74c3c;
+}
+
+.trend-card h3 {
+  color: #2c3e50;
+  margin-top: 0;
+}
+
+.trend-card p {
+  margin: 0.5rem 0;
+  color: #34495e;
+}
+
+.trend-data {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #bdc3c7;
+}
+
+.trend-data p {
+  font-size: 0.9rem;
+  margin: 0.25rem 0;
+}
+
+/* Report Section */
+.report-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.report-info {
+  background: #ecf0f1;
+  padding: 1rem;
+  border-radius: 4px;
+  margin-bottom: 1.5rem;
+}
+
+.report-info p {
+  margin: 0.5rem 0;
+  color: #2c3e50;
+}
+
+.report-overview {
+  margin-top: 2rem;
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.overview-item {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  text-align: center;
+}
+
+.overview-item p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .comparative-container {
+    padding: 1rem;
+  }
+
+  .comparative-header h1 {
+    font-size: 1.8rem;
+  }
+
+  .filter-row {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-actions {
+    flex-direction: column;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    width: 100%;
+  }
+
+  .comparative-tabs {
+    flex-direction: column;
+  }
+
+  .tab {
+    width: 100%;
+  }
+
+  .comparative-content {
+    padding: 1rem;
+  }
+
+  .comparison-grid,
+  .periods-grid,
+  .trends-grid,
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .benchmarks-table,
+  .metrics-table,
+  .comparison-table table {
+    font-size: 0.9rem;
+  }
+
+  .benchmarks-table th,
+  .benchmarks-table td,
+  .metrics-table th,
+  .metrics-table td,
+  .comparison-table th,
+  .comparison-table td {
+    padding: 0.5rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .comparative-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .comparative-header p {
+    font-size: 0.95rem;
+  }
+
+  .filter-group label {
+    font-size: 0.85rem;
+  }
+
+  .filter-group input {
+    font-size: 0.9rem;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    padding: 0.6rem 1rem;
+    font-size: 0.85rem;
+  }
+
+  .tab {
+    padding: 0.6rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  .comparison-card,
+  .period-card,
+  .trend-card,
+  .overview-item {
+    padding: 1rem;
+  }
+
+  .comparison-card h3,
+  .period-card h3,
+  .trend-card h3 {
+    font-size: 1rem;
+  }
+
+  .summary p,
+  .period-card p,
+  .trend-card p {
+    font-size: 0.85rem;
+  }
+}

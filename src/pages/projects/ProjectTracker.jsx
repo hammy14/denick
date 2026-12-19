@@ -37,10 +37,10 @@ function useModels() {
 }
 
 const SHIRT_COLORS = { XS: 'var(--green)', S: 'var(--blue)', M: 'var(--yellow)', L: 'var(--orange)', XL: 'var(--red)' }
-const TYPE_ICONS   = { Enhancement: '🚀', Bug: '🐛', 'Change Request': '🔄' }
+const TYPE_ICONS   = { Enhancement: '🚀', Bug: '🐛', 'Change Request': '🔄', Chore: '🧹', Spike: '🔬' }
 const STATUS_COLORS = {
   Active: 'var(--green)', 'In Progress': 'var(--blue)', 'On Hold': 'var(--yellow)', Completed: 'var(--blue)', Cancelled: 'var(--red)',
-  Idea: 'var(--purple)', Backlog: 'var(--gray-400)', 'In Review': 'var(--yellow)', Done: 'var(--green)',
+  Idea: 'var(--purple)', Backlog: 'var(--gray-400)', 'In Review': 'var(--yellow)', Blocked: 'var(--orange)', Manual: '#14b8a6', Done: 'var(--green)',
   Planning: 'var(--gray-400)', Released: 'var(--green)',
 }
 const PRIORITY_COLORS = { Low: 'var(--green)', Medium: 'var(--blue)', High: 'var(--orange)', Critical: 'var(--red)' }
@@ -55,7 +55,7 @@ function PriorityBadge({ priority }) {
   return <span className="badge" style={{ background: `${PRIORITY_COLORS[priority]}22`, color: PRIORITY_COLORS[priority] }}>{priority}</span>
 }
 
-const TASK_STATUSES = ['Idea','Backlog','In Progress','In Review','Done','Cancelled']
+const TASK_STATUSES = ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled']
 const EMPTY_PROJECT = { id: null, name: '', description: '', status: 'Active', site_id: '' }
 
 const EMPTY_RELEASE = { id: null, project_id: '', version: '', name: '', description: '', release_date: '', status: 'Planning' }
@@ -107,6 +107,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
   const [groupBy, setGroupBy] = useState('phase')
   const [sizeSuggestion, setSizeSuggestion] = useState(null)
   const [suggestingSize, setSuggestingSize] = useState(false)
+  const [workTasksGroup, setWorkTasksGroup] = useState(null)
   const showToast = useToast()
   const newTask = { ...EMPTY_TASK, project_id: project.id }
 
@@ -348,6 +349,14 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
       <td colSpan={7} style={{ padding: 0, background: 'var(--gray-50)', borderTop: '2px solid var(--blue)' }}>
         <div style={{ padding: '1.25rem 1.5rem' }}>
 
+          {workTasksGroup && (
+            <Portal>
+              <div className="panel-overlay" style={{ justifyContent: 'center', alignItems: 'center' }} onClick={e => e.target === e.currentTarget && setWorkTasksGroup(null)}>
+                <WorkTasksModal project={project} group={workTasksGroup} onClose={() => setWorkTasksGroup(null)} />
+              </div>
+            </Portal>
+          )}
+
           {/* Project meta */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1 }}>
@@ -423,8 +432,8 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
               />
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.5rem' }}>
                 {[
-                  { key: 'type',       opts: ['Enhancement','Bug','Change Request'] },
-                  { key: 'status',     opts: ['Idea','Backlog','In Progress','In Review','Done','Cancelled'] },
+                  { key: 'type',       opts: ['Enhancement','Bug','Change Request','Chore','Spike'] },
+                  { key: 'status',     opts: ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled'] },
                   { key: 'priority',   opts: ['Low','Medium','High','Critical'] },
                   { key: 'shirt_size', opts: ['XS','S','M','L','XL'] },
                   { key: 'model',      opts: models },
@@ -562,6 +571,11 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                           <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: collapsedGroups.has(group.key) ? 'rotate(-90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▼</span>
                           <span style={{ fontSize: '0.75rem', fontWeight: 700, color: group.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{group.label}</span>
                           <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>({group.tasks.length})</span>
+                          <button
+                            onClick={e => { e.stopPropagation(); setWorkTasksGroup(group) }}
+                            title="Build a #work-tasks prompt for these tasks"
+                            style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 600, padding: '0.15rem 0.5rem', border: `1px solid ${group.color}66`, borderRadius: 4, background: `${group.color}11`, color: group.color, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                          >⚡ Work Tasks</button>
                         </div>
                       </td>
                     </tr>
@@ -637,8 +651,8 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                           />
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.5rem' }}>
                             {[
-                              { key: 'type',       opts: ['Enhancement','Bug','Change Request'] },
-                              { key: 'status',     opts: ['Idea','Backlog','In Progress','In Review','Done','Cancelled'] },
+                              { key: 'type',       opts: ['Enhancement','Bug','Change Request','Chore','Spike'] },
+                              { key: 'status',     opts: ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled'] },
                               { key: 'priority',   opts: ['Low','Medium','High','Critical'] },
                               { key: 'shirt_size', opts: ['XS','S','M','L','XL'] },
                               { key: 'model',      opts: models },
@@ -936,7 +950,207 @@ function EnhancementsImport({ projects, onImported, onClose }) {
   )
 }
 
+// Collapse a set of task ids into a compact expression the #work-tasks flow
+// understands: consecutive runs become "a to b", the rest stay comma-separated.
+// e.g. [1887,1888,1889,1891] -> "1887 to 1889, 1891"
+function compressIds(ids) {
+  const s = [...new Set(ids)].sort((a, b) => a - b)
+  if (!s.length) return ''
+  const parts = []
+  let start = s[0], prev = s[0]
+  for (let i = 1; i <= s.length; i++) {
+    if (s[i] === prev + 1) { prev = s[i]; continue }
+    parts.push(start === prev ? `${start}` : `${start} to ${prev}`)
+    start = s[i]; prev = s[i]
+  }
+  return parts.join(', ')
+}
+
+// Popup opened from a phase (or status) group header. Lists that group's tasks
+// with checkboxes and builds a ready-to-paste #work-tasks prompt for the
+// selected ids. Copy-only — it does not start the work itself.
+function WorkTasksModal({ project, group, onClose }) {
+  const trapRef = useFocusTrap(true)
+  const allIds = group.tasks.map(t => t.id)
+  const [selected, setSelected] = useState(new Set(allIds))
+  const [copied, setCopied] = useState(false)
+
+  const toggle = id => setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const allOn = selected.size === allIds.length && allIds.length > 0
+  const toggleAll = () => setSelected(allOn ? new Set() : new Set(allIds))
+
+  const chosen = allIds.filter(id => selected.has(id))
+  const idExpr = compressIds(chosen)
+  const promptText = idExpr ? `#work-tasks work tasks ${idExpr}` : ''
+
+  async function copyPrompt() {
+    if (!promptText) return
+    try {
+      await navigator.clipboard.writeText(promptText)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = promptText
+      document.body.appendChild(ta)
+      ta.select()
+      try { document.execCommand('copy') } catch { /* ignore */ }
+      document.body.removeChild(ta)
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  return (
+    <div
+      ref={trapRef}
+      className="modal"
+      style={{ width: 560, padding: 0, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="work-tasks-title"
+    >
+      <div className="modal-header">
+        <h3 id="work-tasks-title">⚡ Work Tasks — {group.label}</h3>
+        <button className="panel-close" onClick={onClose} aria-label="Close dialog">✕</button>
+      </div>
+      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', overflowY: 'auto' }}>
+        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          Project #{project.id} · {project.name} — {chosen.length} of {allIds.length} selected
+        </div>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer', paddingBottom: '0.25rem', borderBottom: '1px solid var(--border)' }}>
+          <input type="checkbox" checked={allOn} onChange={toggleAll} /> Select all
+        </label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', maxHeight: 260, overflowY: 'auto' }}>
+          {group.tasks.map(t => (
+            <label key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.82rem', cursor: 'pointer', padding: '0.3rem 0.4rem', borderRadius: 4, background: selected.has(t.id) ? 'var(--gray-50)' : 'transparent' }}>
+              <input type="checkbox" checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
+              <span style={{ fontFamily: 'monospace', color: 'var(--brand)', fontWeight: 600 }}>#{t.id}</span>
+              <span style={{ flex: 1, color: 'var(--text)' }}>{t.title}</span>
+              <span className="badge" style={{ background: `${STATUS_COLORS[t.status] || 'var(--gray-400)'}22`, color: STATUS_COLORS[t.status] || 'var(--gray-400)', fontSize: '0.68rem' }}>{t.status}</span>
+            </label>
+          ))}
+        </div>
+        <div className="modal-field">
+          <label>Prompt preview — paste into Kiro</label>
+          <textarea
+            readOnly
+            value={promptText}
+            rows={2}
+            style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.8rem', padding: '0.6rem 0.75rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', background: 'var(--gray-50)', color: 'var(--text)', resize: 'vertical', boxSizing: 'border-box' }}
+          />
+          {!promptText && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>Select at least one task to build the prompt.</div>}
+        </div>
+      </div>
+      <div className="modal-footer">
+        <button className="btn-cancel" onClick={onClose}>Close</button>
+        <button className="btn-save" onClick={copyPrompt} disabled={!promptText} style={copied ? { background: 'var(--green)' } : undefined}>
+          {copied ? '✓ Copied!' : '📋 Copy Prompt'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 // ── Project New/Edit Modal ────────────────────────────────────────────────────
+// Builds a ready-to-paste #project-creation prompt (with explicit site) that the
+// user copies into Kiro. Defaults the site to whatever the Site Selector is on.
+function AIProjectModal({ sites, activeSite, onClose }) {
+  const trapRef = useFocusTrap(true)
+  const [siteId, setSiteId] = useState(activeSite?.id ?? '')
+  const [title, setTitle] = useState('')
+  const [bullets, setBullets] = useState([''])
+  const [copied, setCopied] = useState(false)
+
+  const siteName = sites.find(s => s.id === Number(siteId))?.name || ''
+  const cleanBullets = bullets.map(b => b.trim()).filter(Boolean)
+  const header = `#project-creation ${[siteName, title.trim()].filter(Boolean).join(' — ')}:`
+  const promptText = [header, ...cleanBullets.map(b => `- ${b}`)].join('\n')
+  const canCopy = !!siteName && !!title.trim() && cleanBullets.length > 0
+
+  const updateBullet = (i, val) => setBullets(bs => bs.map((b, idx) => idx === i ? val : b))
+  const addBullet = () => setBullets(bs => [...bs, ''])
+  const addBulletAfter = i => setBullets(bs => [...bs.slice(0, i + 1), '', ...bs.slice(i + 1)])
+  const removeBullet = i => setBullets(bs => bs.length > 1 ? bs.filter((_, idx) => idx !== i) : [''])
+
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(promptText)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = promptText
+      document.body.appendChild(ta)
+      ta.select()
+      try { document.execCommand('copy') } catch { /* ignore */ }
+      document.body.removeChild(ta)
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
+  const bulletInputStyle = { flex: 1, padding: '0.5rem 0.75rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.9rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', boxSizing: 'border-box' }
+
+  return (
+    <div
+      ref={trapRef}
+      className="modal"
+      style={{ width: 640, padding: 0, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ai-project-title"
+    >
+      <div className="modal-header">
+        <h3 id="ai-project-title">🤖 AI Project — build a prompt for Kiro</h3>
+        <button className="panel-close" onClick={onClose} aria-label="Close dialog">✕</button>
+      </div>
+      <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto' }}>
+        <div className="modal-field">
+          <label htmlFor="ai-site">Site *</label>
+          <select id="ai-site" className="opp-filter" style={{ width: '100%' }} value={siteId} onChange={e => setSiteId(e.target.value ? parseInt(e.target.value) : '')}>
+            <option value="">Select a site…</option>
+            {sites.map(s => <option key={s.id} value={s.id}>{s.icon || '🌐'} {s.name}</option>)}
+          </select>
+        </div>
+        <div className="modal-field">
+          <label htmlFor="ai-title">Title *</label>
+          <input id="ai-title" value={title} placeholder="e.g. Research Tab Enhancements" onChange={e => setTitle(e.target.value)} />
+        </div>
+        <div className="modal-field">
+          <label>Bullet points *</label>
+          {bullets.map((b, i) => (
+            <div key={i} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.4rem' }}>
+              <span style={{ color: 'var(--text-muted)' }}>•</span>
+              <input
+                value={b}
+                placeholder={`What should this project do? (${i + 1})`}
+                onChange={e => updateBullet(i, e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addBulletAfter(i) } }}
+                style={bulletInputStyle}
+              />
+              <button className="panel-close" onClick={() => removeBullet(i)} aria-label="Remove bullet" title="Remove" style={{ flexShrink: 0 }}>✕</button>
+            </div>
+          ))}
+          <button className="btn-cancel" onClick={addBullet} style={{ fontSize: '0.8rem', alignSelf: 'flex-start' }}>+ Add bullet</button>
+        </div>
+        <div className="modal-field">
+          <label>Prompt preview — paste into Kiro</label>
+          <textarea
+            readOnly
+            value={promptText}
+            rows={Math.min(Math.max(cleanBullets.length + 2, 4), 16)}
+            style={{ width: '100%', fontFamily: 'monospace', fontSize: '0.8rem', padding: '0.75rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', background: 'var(--gray-50)', color: 'var(--text)', resize: 'vertical', boxSizing: 'border-box' }}
+          />
+          {!canCopy && <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>Pick a site, add a title, and at least one bullet to enable copy.</div>}
+        </div>
+      </div>
+      <div className="modal-footer">
+        <button className="btn-cancel" onClick={onClose}>Close</button>
+        <button className="btn-save" onClick={copyPrompt} disabled={!canCopy} style={copied ? { background: 'var(--green)' } : undefined}>
+          {copied ? '✓ Copied!' : '📋 Copy Prompt'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ProjectModal({ editing, setEditing, save, templates = [], selectedTemplate, setSelectedTemplate }) {
   const trapRef = useFocusTrap(true)
   const { sites } = useSite()
@@ -1010,7 +1224,7 @@ function ProjectModal({ editing, setEditing, save, templates = [], selectedTempl
 
 // ── Projects ──────────────────────────────────────────────────────────────────
 function Projects({ projects: projectsProp, onReload }) {
-  const { sites } = useSite()
+  const { sites, activeSite } = useSite()
   const [projects, reload] = projectsProp ? [projectsProp, () => {}] : useApi(`${API}/projects`)
   const [releases] = useApi(`${API}/releases`)
   const [healthData, setHealthData] = useState([])
@@ -1024,6 +1238,7 @@ function Projects({ projects: projectsProp, onReload }) {
   const [syncProjectId, setSyncProjectId] = useState('')
   const [templates, setTemplates] = useState([])
   const [selectedTemplate, setSelectedTemplate] = useState('')
+  const [showAIProject, setShowAIProject] = useState(false)
 
   // Fetch health scores
   useEffect(() => {
@@ -1035,7 +1250,7 @@ function Projects({ projects: projectsProp, onReload }) {
 
   // Fetch templates
   useEffect(() => {
-    authFetch(`${API}/templates`)
+    authFetch(`${API}/starter-templates`)
       .then(r => r.ok ? r.json() : [])
       .then(d => setTemplates(Array.isArray(d) ? d : []))
       .catch(() => {})
@@ -1083,7 +1298,7 @@ function Projects({ projects: projectsProp, onReload }) {
     const data = await res.json()
     // Apply template if creating new project with template selected
     if (!editing.id && selectedTemplate && data.id) {
-      await authFetch(`${API}/apply-template`, {
+      await authFetch(`${API}/apply-starter`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ project_id: data.id, template_id: selectedTemplate })
@@ -1128,6 +1343,7 @@ function Projects({ projects: projectsProp, onReload }) {
             </button>
           </div>
           <button className="btn-save" onClick={() => setEditing({ ...EMPTY_PROJECT })}>+ New Project</button>
+          <button className="btn-save" style={{ background: 'var(--purple)' }} onClick={() => setShowAIProject(true)}>+ AI Project</button>
         </div>
       </div>
 
@@ -1256,6 +1472,12 @@ function Projects({ projects: projectsProp, onReload }) {
           <ProjectModal editing={editing} setEditing={setEditing} save={save} templates={templates} selectedTemplate={selectedTemplate} setSelectedTemplate={setSelectedTemplate} />
         </div>
       )}
+
+      {showAIProject && (
+        <div className="panel-overlay" style={{ justifyContent: 'center', alignItems: 'center' }} onClick={e => e.target === e.currentTarget && setShowAIProject(false)}>
+          <AIProjectModal sites={sites} activeSite={activeSite} onClose={() => setShowAIProject(false)} />
+        </div>
+      )}
     </div>
   )
 }
@@ -1353,7 +1575,7 @@ function Tasks({ projects }) {
         </select>
         <select className="opp-filter" value={filterType} onChange={e => setFilterType(e.target.value)}>
           <option value="">All Types</option>
-          {['Enhancement','Bug','Change Request'].map(t => <option key={t}>{t}</option>)}
+          {['Enhancement','Bug','Change Request','Chore','Spike'].map(t => <option key={t}>{t}</option>)}
         </select>
       </div>
 
@@ -1462,7 +1684,7 @@ function Tasks({ projects }) {
                 <input value={editing.description} onChange={e => setEditing(p => ({ ...p, description: e.target.value }))} />
               </div>
               {[
-                { key: 'type',       label: 'Type',      opts: ['Enhancement','Bug','Change Request'] },
+                { key: 'type',       label: 'Type',      opts: ['Enhancement','Bug','Change Request','Chore','Spike'] },
                 { key: 'status',     label: 'Status',    opts: TASK_STATUSES },
                 { key: 'priority',   label: 'Priority',  opts: ['Low','Medium','High','Critical'] },
                 { key: 'shirt_size', label: 'Size',      opts: ['XS','S','M','L','XL'] },

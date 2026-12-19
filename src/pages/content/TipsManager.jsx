@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { tipsApi } from '../../services/contentManagementApi'
+import { useSite } from '../../context/SiteContext'
 
 const CATEGORIES = ['General', 'Grading', 'Storage', 'Buying', 'Selling', 'Investing']
 const DIFFICULTY_LEVELS = ['Beginner', 'Intermediate', 'Advanced']
@@ -8,6 +9,7 @@ const EMOJI_OPTIONS = ['💡', '🏆', '💰', '📦', '🎯', '⭐', '🔥', '�
 const EMPTY = { title: '', body: '', category: 'General', difficulty: 'Beginner', emoji: '💡', isFeatured: false, relatedUrl: '' }
 
 export default function TipsManager() {
+  const { activeSite } = useSite()
   const [tips, setTips] = useState([])
   const [form, setForm] = useState(EMPTY)
   const [editId, setEditId] = useState(null)
@@ -18,14 +20,15 @@ export default function TipsManager() {
   // Load tips on mount
   useEffect(() => {
     loadTips()
-  }, [])
+  }, [activeSite])
 
   async function loadTips() {
     try {
       setLoading(true)
       setError(null)
-      const data = await tipsApi.getAll()
-      setTips(data)
+      const siteId = activeSite?.id
+      const data = await tipsApi.getAll(siteId ? { siteId } : {})
+      setTips(Array.isArray(data) ? data : [])
     } catch (err) {
       console.error('Failed to load tips:', err)
       setError('Failed to load tips. Please try again.')
@@ -42,15 +45,18 @@ export default function TipsManager() {
       setLoading(true)
       setError(null)
       
+      const siteId = activeSite?.id || 3
       if (editId) {
         await tipsApi.update(editId, {
           ...form,
+          site_id: siteId,
           updatedBy: 'admin'
         })
         setEditId(null)
       } else {
         await tipsApi.create({
           ...form,
+          site_id: siteId,
           createdBy: 'admin'
         })
       }

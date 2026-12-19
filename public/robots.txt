@@ -1,0 +1,39 @@
+# CardSparky robots.txt
+# Directives for search engine crawlers
+
+# Allow all bots to crawl the site
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api
+Disallow: /private
+Disallow: /*.json$
+Disallow: /*.xml$
+Disallow: /node_modules
+Disallow: /.env
+Disallow: /.git
+
+# Specific rules for Google
+User-agent: Googlebot
+Allow: /
+Crawl-delay: 0
+
+# Specific rules for Bing
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1
+
+# Block bad bots
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: AhrefsBot
+Disallow: /
+
+User-agent: SemrushBot
+Disallow: /
+
+# Sitemap location
+Sitemap: https://cardsparky.com/sitemap.xml
+Sitemap: https://cardsparky.com/sitemap-blog.xml
+Sitemap: https://cardsparky.com/sitemap-cards.xml

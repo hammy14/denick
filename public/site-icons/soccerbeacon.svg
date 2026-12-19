@@ -1,0 +1,26 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background circle -->
+  <circle cx="32" cy="32" r="32" fill="#1a1a2e" />
+
+  <!-- Beacon tower -->
+  <path d="M28 56 L30 28 L34 28 L36 56Z" fill="#2563eb" />
+  <rect x="27" y="54" width="10" height="3" rx="1" fill="#2563eb" opacity="0.8" />
+
+  <!-- Beacon lamp housing -->
+  <rect x="28" y="24" width="8" height="6" rx="1.5" fill="#2563eb" />
+  <rect x="29.5" y="25" width="5" height="4" rx="1" fill="#facc15" opacity="0.4" />
+
+  <!-- Soccer ball in lamp -->
+  <circle cx="32" cy="27" r="3" fill="white" />
+  <path d="M32 24.5 L33.2 26 L32.6 27.8 L31.4 27.8 L30.8 26Z" fill="#1a1a2e" opacity="0.25" />
+
+  <!-- Light rays -->
+  <line x1="32" y1="20" x2="32" y2="10" stroke="#facc15" stroke-width="3" stroke-linecap="round" />
+  <line x1="32" y1="20" x2="20" y2="13" stroke="#facc15" stroke-width="2" stroke-linecap="round" opacity="0.7" />
+  <line x1="32" y1="20" x2="44" y2="13" stroke="#facc15" stroke-width="2" stroke-linecap="round" opacity="0.7" />
+  <line x1="32" y1="22" x2="14" y2="17" stroke="#facc15" stroke-width="1.5" stroke-linecap="round" opacity="0.4" />
+  <line x1="32" y1="22" x2="50" y2="17" stroke="#facc15" stroke-width="1.5" stroke-linecap="round" opacity="0.4" />
+
+  <!-- Glow -->
+  <circle cx="32" cy="20" r="7" fill="#facc15" opacity="0.15" />
+</svg>

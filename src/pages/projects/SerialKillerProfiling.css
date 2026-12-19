@@ -1,0 +1,643 @@
+/**
+ * Serial Killer Profiling Styles
+ */
+
+.profiling-container {
+  padding: 2rem;
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  min-height: 100vh;
+}
+
+.profiling-header {
+  margin-bottom: 2rem;
+  text-align: center;
+}
+
+.profiling-header h1 {
+  font-size: 2.5rem;
+  color: #2c3e50;
+  margin-bottom: 0.5rem;
+}
+
+.profiling-header p {
+  font-size: 1.1rem;
+  color: #7f8c8d;
+}
+
+/* Killer Selection */
+.killer-selection {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin-bottom: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  display: flex;
+  gap: 1rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.killer-selection label {
+  font-weight: 600;
+  color: #2c3e50;
+}
+
+.killer-selection input {
+  padding: 0.75rem;
+  border: 1px solid #bdc3c7;
+  border-radius: 4px;
+  font-size: 1rem;
+  min-width: 150px;
+}
+
+.killer-selection input:focus {
+  outline: none;
+  border-color: #e74c3c;
+  box-shadow: 0 0 0 3px rgba(231, 76, 60, 0.1);
+}
+
+.btn-primary {
+  padding: 0.75rem 1.5rem;
+  background: #e74c3c;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.btn-primary:hover {
+  background: #c0392b;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(231, 76, 60, 0.3);
+}
+
+/* Risk Banner */
+.risk-banner {
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin-bottom: 2rem;
+  color: white;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.risk-banner h2 {
+  margin: 0 0 0.5rem 0;
+  font-size: 1.5rem;
+}
+
+.risk-banner p {
+  margin: 0.25rem 0;
+}
+
+.risk-critical {
+  background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+}
+
+.risk-high {
+  background: linear-gradient(135deg, #e67e22 0%, #d35400 100%);
+}
+
+.risk-moderate {
+  background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
+}
+
+.risk-low {
+  background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+}
+
+/* Tabs */
+.profiling-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+  background: white;
+  padding: 1rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  flex-wrap: wrap;
+}
+
+.tab {
+  padding: 0.75rem 1.5rem;
+  border: 2px solid transparent;
+  background: #ecf0f1;
+  color: #2c3e50;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s;
+}
+
+.tab:hover {
+  background: #bdc3c7;
+}
+
+.tab.active {
+  background: #e74c3c;
+  color: white;
+  border-color: #c0392b;
+}
+
+/* Content */
+.profiling-content {
+  background: white;
+  padding: 2rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.profiling-content h2 {
+  color: #2c3e50;
+  margin-bottom: 1.5rem;
+  font-size: 1.8rem;
+}
+
+.profiling-content h3 {
+  color: #34495e;
+  margin-bottom: 1rem;
+  font-size: 1.3rem;
+}
+
+/* Behavioral Section */
+.behavioral-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.behavioral-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+}
+
+.behavioral-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.behavioral-card h3 {
+  color: white;
+  margin-top: 0;
+}
+
+.behavioral-details {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.behavioral-details p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* Victim Section */
+.victim-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.victim-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.stat-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.stat-card h3 {
+  color: white;
+  margin: 0 0 0.5rem 0;
+  font-size: 0.95rem;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: bold;
+  margin: 0;
+}
+
+.victim-patterns {
+  margin-bottom: 2rem;
+}
+
+.patterns-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.pattern-card {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+  border-left: 4px solid #3498db;
+}
+
+.pattern-card h4 {
+  color: #2c3e50;
+  margin-top: 0;
+}
+
+.pattern-card ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.pattern-card li {
+  padding: 0.5rem 0;
+  color: #34495e;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.pattern-card li:last-child {
+  border-bottom: none;
+}
+
+.victims-list {
+  margin-top: 2rem;
+}
+
+.victims-list table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.victims-list th,
+.victims-list td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.victims-list th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.victims-list tr:hover {
+  background: #ecf0f1;
+}
+
+/* Geographic Section */
+.geographic-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.geographic-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.geographic-center {
+  background: #ecf0f1;
+  padding: 1rem;
+  border-radius: 4px;
+  margin-bottom: 1.5rem;
+}
+
+.geographic-center p {
+  margin: 0;
+  color: #2c3e50;
+}
+
+.map-placeholder {
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  padding: 3rem;
+  border-radius: 8px;
+  text-align: center;
+  color: #7f8c8d;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  margin-bottom: 2rem;
+}
+
+.locations-list {
+  margin-top: 2rem;
+}
+
+.locations-list table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.locations-list th,
+.locations-list td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.locations-list th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.locations-list tr:hover {
+  background: #ecf0f1;
+}
+
+/* Temporal Section */
+.temporal-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.temporal-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.temporal-timeline {
+  margin-top: 2rem;
+}
+
+.timeline {
+  position: relative;
+  padding: 1rem 0;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 20px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #3498db;
+}
+
+.timeline-item {
+  display: flex;
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+
+.timeline-marker {
+  width: 40px;
+  height: 40px;
+  background: #3498db;
+  border-radius: 50%;
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 3px solid white;
+  box-shadow: 0 0 0 2px #3498db;
+}
+
+.timeline-content {
+  margin-left: 60px;
+  background: #ecf0f1;
+  padding: 1rem;
+  border-radius: 4px;
+}
+
+.timeline-content p {
+  margin: 0;
+  color: #2c3e50;
+}
+
+/* Profile Section */
+.profile-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.profile-card {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+  border-left: 4px solid #e74c3c;
+}
+
+.profile-card h3 {
+  color: #2c3e50;
+  margin-top: 0;
+}
+
+.profile-card p {
+  margin: 0.5rem 0;
+  color: #34495e;
+}
+
+.profile-details {
+  margin-top: 2rem;
+}
+
+.profile-details h3 {
+  color: #2c3e50;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.profile-details p {
+  color: #34495e;
+  line-height: 1.6;
+}
+
+/* Similar Cases Section */
+.similar-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.similar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.similar-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.similar-card h3 {
+  color: white;
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.similarity-score {
+  font-size: 1.3rem;
+  font-weight: bold;
+  margin: 0.5rem 0;
+}
+
+.similarity-factors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 1rem;
+}
+
+.similarity-factors p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Loading & Error States */
+.profiling-loading,
+.profiling-error {
+  padding: 2rem;
+  text-align: center;
+  font-size: 1.1rem;
+  color: #7f8c8d;
+}
+
+.profiling-error {
+  color: #e74c3c;
+  background: #fadbd8;
+  border-radius: 8px;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .profiling-container {
+    padding: 1rem;
+  }
+
+  .profiling-header h1 {
+    font-size: 1.8rem;
+  }
+
+  .killer-selection {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .killer-selection input {
+    min-width: auto;
+  }
+
+  .btn-primary {
+    width: 100%;
+  }
+
+  .profiling-tabs {
+    flex-direction: column;
+  }
+
+  .tab {
+    width: 100%;
+  }
+
+  .profiling-content {
+    padding: 1rem;
+  }
+
+  .behavioral-grid,
+  .victim-stats,
+  .geographic-stats,
+  .temporal-stats,
+  .profile-grid,
+  .patterns-grid,
+  .similar-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-card {
+    padding: 1rem;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+  }
+
+  .victims-list table,
+  .locations-list table {
+    font-size: 0.9rem;
+  }
+
+  .victims-list th,
+  .victims-list td,
+  .locations-list th,
+  .locations-list td {
+    padding: 0.5rem;
+  }
+
+  .map-placeholder {
+    padding: 2rem 1rem;
+    min-height: 200px;
+  }
+}
+
+@media (max-width: 480px) {
+  .profiling-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .profiling-header p {
+    font-size: 0.95rem;
+  }
+
+  .btn-primary {
+    padding: 0.6rem 1rem;
+    font-size: 0.85rem;
+  }
+
+  .tab {
+    padding: 0.6rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  .stat-card h3 {
+    font-size: 0.85rem;
+  }
+
+  .stat-value {
+    font-size: 1.3rem;
+  }
+
+  .risk-banner h2 {
+    font-size: 1.2rem;
+  }
+
+  .risk-banner p {
+    font-size: 0.9rem;
+  }
+}

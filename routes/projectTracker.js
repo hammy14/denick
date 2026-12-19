@@ -10,7 +10,11 @@ const PT_SHIRT_LABEL = score =>
   score <= 10 ? 'XS' : score <= 25 ? 'S' : score <= 50 ? 'M' : score <= 100 ? 'L' : 'XL'
 
 async function ensureProjectTracker(pool) {
-  await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Idea'`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled') DEFAULT 'Idea'`).catch(() => {})
+  // 'Blocked' tracks a task waiting on a dependency (distinct from priority); 'Chore'/'Spike' cover non-feature work.
+  await pool.query(`ALTER TABLE tasks MODIFY COLUMN type ENUM('Enhancement','Bug','Change Request','Chore','Spike') DEFAULT 'Enhancement'`).catch(() => {})
+  // Reconcile projects.status with the API (it accepted 'In Progress' but the column ENUM did not).
+  await pool.query(`ALTER TABLE projects MODIFY COLUMN status ENUM('Active','In Progress','On Hold','Completed','Cancelled') DEFAULT 'Active'`).catch(() => {})
   // Model is a free-text label (not an ENUM) so new Kiro models never need a migration.
   await pool.query(`ALTER TABLE tasks MODIFY COLUMN model VARCHAR(100) DEFAULT 'Auto'`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN plan TEXT`).catch(() => {})
@@ -20,10 +24,10 @@ async function ensureProjectTracker(pool) {
   await pool.query(`ALTER TABLE tasks ADD COLUMN work_id INT`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD FOREIGN KEY (work_id) REFERENCES works(id) ON DELETE SET NULL`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD INDEX idx_work_id (work_id)`).catch(() => {})
-  await pool.query(`CREATE TABLE IF NOT EXISTS projects (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, description TEXT, status ENUM('Active','On Hold','Completed','Cancelled') DEFAULT 'Active', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'XS', site_id INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_site_id (site_id))`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS projects (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL, description TEXT, status ENUM('Active','In Progress','On Hold','Completed','Cancelled') DEFAULT 'Active', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'XS', site_id INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, INDEX idx_site_id (site_id))`).catch(() => {})
   await pool.query(`CREATE TABLE IF NOT EXISTS works (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, name VARCHAR(255) NOT NULL, description TEXT, status ENUM('Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Backlog', priority ENUM('Low','Medium','High','Critical') DEFAULT 'Medium', lead VARCHAR(100), shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'M', sort_order INT DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, INDEX idx_project_id (project_id))`).catch(() => {})
   await pool.query(`CREATE TABLE IF NOT EXISTS releases (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, version VARCHAR(50) NOT NULL, name VARCHAR(255), description TEXT, release_date DATE, status ENUM('Planning','In Progress','Released') DEFAULT 'Planning', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`).catch(() => {})
-  await pool.query(`CREATE TABLE IF NOT EXISTS tasks (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, work_id INT, release_id INT, title VARCHAR(255) NOT NULL, description TEXT, plan TEXT, done TEXT, type ENUM('Enhancement','Bug','Change Request') DEFAULT 'Enhancement', status ENUM('Idea','Backlog','In Progress','In Review','Done','Cancelled') DEFAULT 'Idea', priority ENUM('Low','Medium','High','Critical') DEFAULT 'Medium', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'S', assignee VARCHAR(255), phase INT, sort_order INT DEFAULT 0, impact INT, effort INT, est_hours DECIMAL(10,2), actual_hours DECIMAL(10,2), model VARCHAR(100), checklist JSON, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (work_id) REFERENCES works(id) ON DELETE SET NULL, FOREIGN KEY (release_id) REFERENCES releases(id) ON DELETE SET NULL, INDEX idx_project_id (project_id), INDEX idx_work_id (work_id), INDEX idx_status (status))`).catch(() => {})
+  await pool.query(`CREATE TABLE IF NOT EXISTS tasks (id INT AUTO_INCREMENT PRIMARY KEY, project_id INT NOT NULL, work_id INT, release_id INT, title VARCHAR(255) NOT NULL, description TEXT, plan TEXT, done TEXT, type ENUM('Enhancement','Bug','Change Request','Chore','Spike') DEFAULT 'Enhancement', status ENUM('Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled') DEFAULT 'Idea', priority ENUM('Low','Medium','High','Critical') DEFAULT 'Medium', shirt_size ENUM('XS','S','M','L','XL') DEFAULT 'S', assignee VARCHAR(255), phase INT, sort_order INT DEFAULT 0, impact INT, effort INT, est_hours DECIMAL(10,2), actual_hours DECIMAL(10,2), model VARCHAR(100), checklist JSON, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE, FOREIGN KEY (work_id) REFERENCES works(id) ON DELETE SET NULL, FOREIGN KEY (release_id) REFERENCES releases(id) ON DELETE SET NULL, INDEX idx_project_id (project_id), INDEX idx_work_id (work_id), INDEX idx_status (status))`).catch(() => {})
   await pool.query(`CREATE TABLE IF NOT EXISTS comments (id INT AUTO_INCREMENT PRIMARY KEY, task_id INT NOT NULL, user_name VARCHAR(100), message TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE, INDEX idx_task_id (task_id))`).catch(() => {})
   await pool.query(`CREATE TABLE IF NOT EXISTS project_templates (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL UNIQUE, description TEXT, works JSON NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`).catch(() => {})
 }
@@ -124,8 +128,8 @@ export default function projectTrackerRoutes(pools) {
     const description = vStr(req.body.description, 2000)
     const plan = vStr(req.body.plan, 5000)
     const done = vStr(req.body.done, 5000)
-    const type = vEnum(req.body.type, ['Enhancement','Bug','Change Request']) ?? 'Enhancement'
-    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled']) ?? 'Idea'
+    const type = vEnum(req.body.type, ['Enhancement','Bug','Change Request','Chore','Spike']) ?? 'Enhancement'
+    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled']) ?? 'Idea'
     const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
     const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'S'
     const assignee = vStr(req.body.assignee, 100)
@@ -152,8 +156,8 @@ export default function projectTrackerRoutes(pools) {
     const description = vStr(req.body.description, 2000)
     const plan = vStr(req.body.plan, 5000)
     const done = vStr(req.body.done, 5000)
-    const type = vEnum(req.body.type, ['Enhancement','Bug','Change Request']) ?? 'Enhancement'
-    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled']) ?? 'Backlog'
+    const type = vEnum(req.body.type, ['Enhancement','Bug','Change Request','Chore','Spike']) ?? 'Enhancement'
+    const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled']) ?? 'Backlog'
     const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
     const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'S'
     const assignee = vStr(req.body.assignee, 100)
@@ -184,7 +188,7 @@ export default function projectTrackerRoutes(pools) {
     const fields = []
     const params = []
     if (req.body.status !== undefined) {
-      const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','In Review','Done','Cancelled'])
+      const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled'])
       if (status) { fields.push('status = ?'); params.push(status) }
     }
     if (req.body.actual_hours !== undefined && req.body.actual_hours !== '' && req.body.actual_hours !== null) {
@@ -588,8 +592,10 @@ export default function projectTrackerRoutes(pools) {
     } catch (err) { sendError(res, err) }
   })
 
-  // ── Project Templates ─────────────────────────────────────────────────────────
-  r.get('/pt/templates', requireAuth, (req, res) => {
+  // ── Built-in Starter Presets (hardcoded) ──────────────────────────────────────
+  // Distinct from user-defined DB templates (/pt/templates). These are read-only
+  // starter checklists applied to an existing project via /pt/apply-starter.
+  r.get('/pt/starter-templates', requireAuth, (req, res) => {
     res.json([
       {
         id: 'new-site-launch',
@@ -659,8 +665,8 @@ export default function projectTrackerRoutes(pools) {
     ])
   })
 
-  // Apply template to a project
-  r.post('/pt/apply-template', requireAuth, async (req, res) => {
+  // Apply a built-in starter preset to an EXISTING project (adds its tasks)
+  r.post('/pt/apply-starter', requireAuth, async (req, res) => {
     const project_id = vInt(req.body.project_id, 1)
     const templateId = req.body.template_id
     if (!project_id || !templateId) return res.status(400).json({ error: 'project_id and template_id required' })
@@ -725,33 +731,6 @@ export default function projectTrackerRoutes(pools) {
       }
       await recalcProjectShirt(pt(), project_id)
       res.json({ ok: true, created })
-    } catch (err) { sendError(res, err) }
-  })
-
-  // ── Analytics Endpoint ────────────────────────────────────────────────────────
-  r.get('/pt/analysis', requireAuth, async (req, res) => {
-    try {
-      const site_id = req.query.site_id
-      const siteJoin = site_id ? 'JOIN projects p ON t.project_id = p.id' : ''
-      const siteWhere = site_id ? 'WHERE p.site_id = ?' : ''
-      const projWhere = site_id ? 'WHERE site_id = ?' : ''
-      const params = site_id ? [site_id] : []
-
-      const [tasksByStatus] = await pt().query(`SELECT t.status, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.status`, params)
-      const [tasksByType] = await pt().query(`SELECT t.type, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.type`, params)
-      const [tasksByPriority] = await pt().query(`SELECT t.priority, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.priority`, params)
-      const [tasksByShirt] = await pt().query(`SELECT t.shirt_size, COUNT(*) as cnt FROM tasks t ${siteJoin} ${siteWhere} GROUP BY t.shirt_size`, params)
-      const [projectStats] = await pt().query(`SELECT status, COUNT(*) as cnt FROM projects ${projWhere} GROUP BY status`, params)
-      const [releaseStats] = await pt().query(`SELECT p.name, COUNT(r.id) as releases FROM releases r JOIN projects p ON r.project_id = p.id ${site_id ? 'WHERE p.site_id = ?' : ''} GROUP BY p.name`, params)
-      const [projectsWithShirt] = await pt().query(`SELECT p.*, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'Done') AS done_count FROM projects p ${projWhere} ORDER BY p.name`, params)
-
-      // Velocity: tasks completed per week (last 12 weeks)
-      const velocitySql = site_id
-        ? `SELECT YEARWEEK(t.created_at, 1) as yw, COUNT(*) as cnt FROM tasks t JOIN projects p ON t.project_id = p.id WHERE t.status = 'Done' AND p.site_id = ? AND t.created_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
-        : `SELECT YEARWEEK(created_at, 1) as yw, COUNT(*) as cnt FROM tasks WHERE status = 'Done' AND created_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
-      const [velocity] = await pt().query(velocitySql, site_id ? [site_id] : [])
-
-      res.json({ tasksByStatus, tasksByType, tasksByPriority, tasksByShirt, projectStats, releaseStats, projectsWithShirt, velocity })
     } catch (err) { sendError(res, err) }
   })
 

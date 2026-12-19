@@ -2,13 +2,16 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useSite } from '../../context/SiteContext'
 
-const EMPTY = { name: '', email: '', password: '', role: 'user', owner: '', site_id: '' }
+const EMPTY = { name: '', email: '', password: '', role: 'user', plan: 'explorer', owner: '', site_id: '' }
 const ROLES = ['user', 'admin']
-const SITES = [
-  { id: 1, name: 'CardSparky', icon: '⚡' },
-  { id: 2, name: 'Serial Killers', icon: '🔪' },
-  { id: 3, name: 'Denick', icon: '🛡️' },
+const PLAN_OPTIONS = [
+  { value: 'explorer',  label: 'Explorer (Free)' },
+  { value: 'collector', label: 'Collector ($5.99)' },
+  { value: 'premier',   label: 'Premier ($12.99)' },
+  { value: 'elite',     label: 'Elite ($27.99)' },
 ]
+const planStyle = { background: 'rgba(139,92,246,0.12)', color: '#7c3aed' }
+// Sites are loaded dynamically from SiteContext (Auth.sites table)
 
 const roleStyle = r => r === 'admin'
   ? { background: 'rgba(224,92,75,0.1)', color: 'var(--orange)' }
@@ -16,6 +19,7 @@ const roleStyle = r => r === 'admin'
 
 export default function UserManagement() {
   const { users, currentUser, loadUsers, addUser, updateUser, removeUser } = useAuth()
+  const { sites } = useSite()
   const [form, setForm] = useState(EMPTY)
   const [editId, setEditId] = useState(null)
   const [error, setError] = useState('')
@@ -47,7 +51,7 @@ export default function UserManagement() {
 
   function handleEdit(user) {
     setEditId(user.id)
-    setForm({ name: user.name, email: user.email, password: '', role: user.role, owner: user.owner ?? '', site_id: user.site_id || '' })
+    setForm({ name: user.name, email: user.email, password: '', role: user.role, plan: user.plan ?? 'explorer', owner: user.owner ?? '', site_id: user.site_id || '' })
     setError('')
   }
 
@@ -75,9 +79,12 @@ export default function UserManagement() {
           <select className="opp-filter" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}>
             {ROLES.map(r => <option key={r} value={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</option>)}
           </select>
+          <select className="opp-filter" value={form.plan} onChange={e => setForm(f => ({ ...f, plan: e.target.value }))} title="Subscription tier">
+            {PLAN_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
           <select className="opp-filter" value={form.site_id || ''} onChange={e => setForm(f => ({ ...f, site_id: e.target.value ? parseInt(e.target.value) : null }))}>
             <option value="">All Sites</option>
-            {SITES.map(s => <option key={s.id} value={s.id}>{s.icon} {s.name}</option>)}
+            {(sites || []).map(s => <option key={s.id} value={s.id}>{s.icon} {s.name}</option>)}
           </select>
         </div>
         {error && <p style={{ color: 'var(--red)', fontSize: '0.85rem', margin: 0 }}>{error}</p>}
@@ -95,12 +102,13 @@ export default function UserManagement() {
               <th>Email</th>
               <th>Owner</th>
               <th>Role</th>
+              <th>Plan</th>
               <th>Site</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            {users.length === 0 && <tr><td colSpan={6} className="opp-empty">No users loaded.</td></tr>}
+            {users.length === 0 && <tr><td colSpan={7} className="opp-empty">No users loaded.</td></tr>}
             {users.map(user => (
               <tr key={user.id}>
                 <td>
@@ -110,7 +118,8 @@ export default function UserManagement() {
                 <td style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{user.email}</td>
                 <td style={{ fontSize: '0.85rem' }}>{user.owner || '—'}</td>
                 <td><span className="badge" style={roleStyle(user.role)}>{user.role}</span></td>
-                <td style={{ fontSize: '0.82rem' }}>{(() => { const s = SITES.find(s => s.id === user.site_id); return s ? `${s.icon} ${s.name}` : '—' })()}</td>
+                <td><span className="badge" style={planStyle}>{user.role === 'admin' ? 'all (admin)' : (user.plan || 'explorer')}</span></td>
+                <td style={{ fontSize: '0.82rem' }}>{(() => { const s = (sites || []).find(s => s.id === user.site_id); return s ? `${s.icon} ${s.name}` : '—' })()}</td>
                 <td>
                   <div style={{ display: 'flex', gap: '0.4rem' }}>
                     <button className="icon-btn" onClick={() => handleEdit(user)} aria-label={`Edit user ${user.email}`}>✏️</button>

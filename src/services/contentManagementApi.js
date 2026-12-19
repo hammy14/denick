@@ -16,7 +16,7 @@ const API_BASE_URL = `${API_BASE}/api`
 export const announcementsApi = {
   /**
    * Get all announcements with optional filters
-   * @param {Object} filters - { search, priority, audience, includeDeleted, includeScheduled, status }
+   * @param {Object} filters - { search, priority, audience, includeDeleted, includeScheduled, status, siteId }
    * @returns {Promise<Array>}
    */
   getAll: async (filters = {}) => {
@@ -27,6 +27,7 @@ export const announcementsApi = {
     if (filters.includeDeleted) params.append('includeDeleted', 'true')
     if (filters.includeScheduled) params.append('includeScheduled', 'true')
     if (filters.status) params.append('status', filters.status) // 'active', 'scheduled', 'expired'
+    if (filters.siteId) params.append('siteId', filters.siteId)
 
     const response = await authFetch(`${API_BASE_URL}/announcements?${params}`)
     if (!response.ok) throw new Error('Failed to fetch announcements')
@@ -115,7 +116,7 @@ export const announcementsApi = {
 export const tipsApi = {
   /**
    * Get all tips with optional filters
-   * @param {Object} filters - { search, category, difficulty, featured, includeDeleted }
+   * @param {Object} filters - { search, category, difficulty, featured, includeDeleted, siteId }
    * @returns {Promise<Array>}
    */
   getAll: async (filters = {}) => {
@@ -125,6 +126,7 @@ export const tipsApi = {
     if (filters.difficulty) params.append('difficulty', filters.difficulty)
     if (filters.featured) params.append('featured', 'true')
     if (filters.includeDeleted) params.append('includeDeleted', 'true')
+    if (filters.siteId) params.append('siteId', filters.siteId)
 
     const response = await authFetch(`${API_BASE_URL}/tips?${params}`)
     if (!response.ok) throw new Error('Failed to fetch tips')
@@ -202,6 +204,126 @@ export const tipsApi = {
       body: JSON.stringify({ restoredBy })
     })
     if (!response.ok) throw new Error('Failed to restore tip')
+    return response.json()
+  }
+}
+
+// ============================================================================
+// MANUFACTURER NEWS
+// ============================================================================
+
+export const newsApi = {
+  /**
+   * Get all news with optional filters
+   * @param {Object} filters - { search, status, source, includeDeleted, siteId }
+   * @returns {Promise<Array>}
+   */
+  getAll: async (filters = {}) => {
+    const params = new URLSearchParams()
+    if (filters.search) params.append('search', filters.search)
+    if (filters.status) params.append('status', filters.status)
+    if (filters.source) params.append('source', filters.source)
+    if (filters.includeDeleted) params.append('includeDeleted', 'true')
+    if (filters.siteId) params.append('siteId', filters.siteId)
+
+    const response = await authFetch(`${API_BASE_URL}/news?${params}`)
+    if (!response.ok) throw new Error('Failed to fetch news')
+    return response.json()
+  },
+
+  getById: async (id) => {
+    const response = await authFetch(`${API_BASE_URL}/news/${id}`)
+    if (!response.ok) throw new Error('Failed to fetch news item')
+    return response.json()
+  },
+
+  /**
+   * Create a news item
+   * @param {Object} data - { title, summary, url, source, image_url, published_at, status, site_id, createdBy }
+   */
+  create: async (data) => {
+    const response = await authFetch(`${API_BASE_URL}/news`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    if (!response.ok) throw new Error('Failed to create news item')
+    return response.json()
+  },
+
+  update: async (id, data) => {
+    const response = await authFetch(`${API_BASE_URL}/news/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    if (!response.ok) throw new Error('Failed to update news item')
+    return response.json()
+  },
+
+  delete: async (id, deletedBy = 'system') => {
+    const response = await authFetch(`${API_BASE_URL}/news/${id}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deletedBy })
+    })
+    if (!response.ok) throw new Error('Failed to delete news item')
+    return response.json()
+  },
+
+  restore: async (id, restoredBy = 'system') => {
+    const response = await authFetch(`${API_BASE_URL}/news/${id}/restore`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restoredBy })
+    })
+    if (!response.ok) throw new Error('Failed to restore news item')
+    return response.json()
+  },
+
+  // ── RSS feed sources + fetch (hybrid pipeline) ──
+  listFeeds: async (siteId) => {
+    const params = new URLSearchParams()
+    if (siteId) params.append('siteId', siteId)
+    const response = await authFetch(`${API_BASE_URL}/news/feeds?${params}`)
+    if (!response.ok) throw new Error('Failed to fetch feeds')
+    return response.json()
+  },
+
+  createFeed: async (data) => {
+    const response = await authFetch(`${API_BASE_URL}/news/feeds`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    if (!response.ok) throw new Error('Failed to create feed')
+    return response.json()
+  },
+
+  updateFeed: async (id, data) => {
+    const response = await authFetch(`${API_BASE_URL}/news/feeds/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    })
+    if (!response.ok) throw new Error('Failed to update feed')
+    return response.json()
+  },
+
+  deleteFeed: async (id) => {
+    const response = await authFetch(`${API_BASE_URL}/news/feeds/${id}`, { method: 'DELETE' })
+    if (!response.ok) throw new Error('Failed to delete feed')
+    return response.json()
+  },
+
+  /** Trigger an RSS fetch cycle into the pending review queue. */
+  runFetch: async (siteId) => {
+    const response = await authFetch(`${API_BASE_URL}/news/fetch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(siteId ? { site_id: siteId } : {})
+    })
+    if (!response.ok) throw new Error('Failed to run news fetch')
     return response.json()
   }
 }
@@ -322,6 +444,7 @@ export const adminPermissionsApi = {
 export default {
   announcements: announcementsApi,
   tips: tipsApi,
+  news: newsApi,
   relatedTips: relatedTipsApi,
   auditLog: auditLogApi,
   archive: archiveApi,

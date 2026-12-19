@@ -1,0 +1,510 @@
+/**
+ * Crime Prediction & Trend Analysis Styles
+ */
+
+.crime-prediction-container {
+  padding: 2rem;
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  min-height: 100vh;
+}
+
+.crime-prediction-header {
+  margin-bottom: 2rem;
+  text-align: center;
+}
+
+.crime-prediction-header h1 {
+  font-size: 2.5rem;
+  color: #2c3e50;
+  margin-bottom: 0.5rem;
+}
+
+.crime-prediction-header p {
+  font-size: 1.1rem;
+  color: #7f8c8d;
+}
+
+/* Filters */
+.crime-prediction-filters {
+  background: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  margin-bottom: 2rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  align-items: flex-end;
+}
+
+.filter-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.filter-group label {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #2c3e50;
+}
+
+.filter-group input,
+.filter-group select {
+  padding: 0.75rem;
+  border: 1px solid #bdc3c7;
+  border-radius: 4px;
+  font-size: 1rem;
+  transition: border-color 0.3s;
+}
+
+.filter-group input:focus,
+.filter-group select:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn-primary,
+.btn-secondary {
+  padding: 0.75rem 1.5rem;
+  border: none;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.btn-primary {
+  background: #3498db;
+  color: white;
+}
+
+.btn-primary:hover {
+  background: #2980b9;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+}
+
+.btn-secondary {
+  background: #ecf0f1;
+  color: #2c3e50;
+}
+
+.btn-secondary:hover {
+  background: #bdc3c7;
+  transform: translateY(-2px);
+}
+
+/* Tabs */
+.crime-prediction-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 2rem;
+  background: white;
+  padding: 1rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  flex-wrap: wrap;
+}
+
+.tab {
+  padding: 0.75rem 1.5rem;
+  border: 2px solid transparent;
+  background: #ecf0f1;
+  color: #2c3e50;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all 0.3s;
+}
+
+.tab:hover {
+  background: #bdc3c7;
+}
+
+.tab.active {
+  background: #3498db;
+  color: white;
+  border-color: #2980b9;
+}
+
+/* Content */
+.crime-prediction-content {
+  background: white;
+  padding: 2rem;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.crime-prediction-content h2 {
+  color: #2c3e50;
+  margin-bottom: 1.5rem;
+  font-size: 1.8rem;
+}
+
+.crime-prediction-content h3 {
+  color: #34495e;
+  margin-bottom: 1rem;
+  font-size: 1.3rem;
+}
+
+/* Forecast Section */
+.forecast-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.forecast-info {
+  background: #ecf0f1;
+  padding: 1rem;
+  border-radius: 4px;
+  margin-bottom: 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.forecast-info p {
+  margin: 0;
+  color: #2c3e50;
+}
+
+.forecast-chart {
+  margin-bottom: 2rem;
+}
+
+.chart-placeholder {
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  padding: 3rem;
+  border-radius: 8px;
+  text-align: center;
+  color: #7f8c8d;
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.forecast-data {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.forecast-item {
+  background: white;
+  padding: 1rem;
+  border-radius: 4px;
+  border-left: 4px solid #3498db;
+}
+
+.forecast-trend {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+  border-left: 4px solid #27ae60;
+}
+
+.trend-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+
+.trend-info p {
+  margin: 0;
+  color: #2c3e50;
+}
+
+/* Anomalies Section */
+.anomalies-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.anomalies-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.stat-card {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  padding: 1.5rem;
+  border-radius: 8px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+}
+
+.stat-card h3 {
+  color: white;
+  margin: 0 0 0.5rem 0;
+  font-size: 0.95rem;
+}
+
+.stat-value {
+  font-size: 2rem;
+  font-weight: bold;
+  margin: 0;
+}
+
+.anomalies-list {
+  margin-top: 2rem;
+}
+
+.anomalies-list table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.anomalies-list th,
+.anomalies-list td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.anomalies-list th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.anomalies-list tr:hover {
+  background: #ecf0f1;
+}
+
+/* Seasonality Section */
+.seasonality-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.seasonality-strength {
+  background: #ecf0f1;
+  padding: 1rem;
+  border-radius: 4px;
+  margin-bottom: 1.5rem;
+}
+
+.seasonality-strength p {
+  margin: 0;
+  color: #2c3e50;
+}
+
+.seasonality-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.seasonality-card {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+  border-left: 4px solid #e74c3c;
+}
+
+.seasonality-card h3 {
+  color: #2c3e50;
+  margin-top: 0;
+}
+
+.seasonality-card ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.seasonality-card li {
+  padding: 0.5rem 0;
+  color: #34495e;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.seasonality-card li:last-child {
+  border-bottom: none;
+}
+
+.seasonality-chart {
+  margin-top: 2rem;
+}
+
+/* Trends Section */
+.trends-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.trends-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+.trends-details {
+  background: #ecf0f1;
+  padding: 1.5rem;
+  border-radius: 8px;
+}
+
+.trends-details p {
+  margin: 0.5rem 0;
+  color: #2c3e50;
+}
+
+/* Models Section */
+.models-section {
+  animation: fadeIn 0.3s ease-in;
+}
+
+.models-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.models-table th,
+.models-table td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #bdc3c7;
+}
+
+.models-table th {
+  background: #34495e;
+  color: white;
+  font-weight: 600;
+}
+
+.models-table tr:hover {
+  background: #ecf0f1;
+}
+
+/* Loading & Error States */
+.crime-prediction-loading,
+.crime-prediction-error {
+  padding: 2rem;
+  text-align: center;
+  font-size: 1.1rem;
+  color: #7f8c8d;
+}
+
+.crime-prediction-error {
+  color: #e74c3c;
+  background: #fadbd8;
+  border-radius: 8px;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .crime-prediction-container {
+    padding: 1rem;
+  }
+
+  .crime-prediction-header h1 {
+    font-size: 1.8rem;
+  }
+
+  .crime-prediction-filters {
+    grid-template-columns: 1fr;
+  }
+
+  .filter-actions {
+    grid-column: 1 / -1;
+  }
+
+  .crime-prediction-tabs {
+    flex-direction: column;
+  }
+
+  .tab {
+    width: 100%;
+  }
+
+  .crime-prediction-content {
+    padding: 1rem;
+  }
+
+  .anomalies-stats,
+  .trends-stats,
+  .seasonality-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-card {
+    padding: 1rem;
+  }
+
+  .stat-value {
+    font-size: 1.5rem;
+  }
+
+  .chart-placeholder {
+    padding: 2rem 1rem;
+    min-height: 200px;
+  }
+
+  .anomalies-list table,
+  .models-table {
+    font-size: 0.9rem;
+  }
+
+  .anomalies-list th,
+  .anomalies-list td,
+  .models-table th,
+  .models-table td {
+    padding: 0.5rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .crime-prediction-header h1 {
+    font-size: 1.5rem;
+  }
+
+  .crime-prediction-header p {
+    font-size: 0.95rem;
+  }
+
+  .btn-primary,
+  .btn-secondary {
+    padding: 0.6rem 1rem;
+    font-size: 0.85rem;
+  }
+
+  .tab {
+    padding: 0.6rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  .stat-card h3 {
+    font-size: 0.85rem;
+  }
+
+  .stat-value {
+    font-size: 1.3rem;
+  }
+}

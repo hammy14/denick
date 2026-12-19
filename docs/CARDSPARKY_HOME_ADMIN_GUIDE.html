@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CardSparky Home & Content — Admin Guide</title>
+<style>
+  @page { size: letter; margin: 0.6in 0.6in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10.5px; line-height: 1.45; margin: 0; }
+  h1 { font-size: 21px; margin: 0 0 3px; color: #0271eb; }
+  h2 { font-size: 14px; margin: 18px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11.5px; margin: 12px 0 4px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 10px; margin: 0 0 10px; }
+  p { margin: 5px 0; }
+  ol, ul { margin: 5px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 5px 0 9px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9.5px; }
+  pre { background: #0b1f3a; color: #e8eef7; padding: 9px 11px; border-radius: 5px; font-size: 9px; line-height: 1.5; white-space: pre-wrap; margin: 5px 0 9px; }
+  .muted { color: #5b6472; }
+  .grp { page-break-inside: avoid; }
+  .callout { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 5px; padding: 8px 11px; margin: 8px 0; font-size: 10px; }
+  .step { background: #f3f8ff; border: 1px solid #cfe2fb; border-radius: 5px; padding: 8px 11px; margin: 6px 0; }
+  .foot { margin-top: 16px; color: #5b6472; font-size: 9px; border-top: 1px solid #d5dae2; padding-top: 6px; }
+  .tag { display: inline-block; background: #eef4fe; color: #0b1f3a; border: 1px solid #cfe2fb; border-radius: 10px; padding: 0 7px; font-size: 9px; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<h1>CardSparky Home &amp; Content — Admin Guide</h1>
+<p class="sub">How to run the CardSparky Home page: manage content in the Denick admin, and understand what visitors see. Covers Announcements, Tips, News (with RSS), Affiliate cards (with images), and the automatic widgets.</p>
+
+<div class="callout">
+<b>The big idea:</b> All editable content lives in <b>Denick</b> (your admin portal — "manages all sites"). CardSparky reads it read-only through a public API and shows it on the Home page. So you add/edit everything in <b>one place</b>, for any site, by picking the site first.
+</div>
+
+<div class="grp">
+<h2>1. Before you start</h2>
+<ul>
+  <li>Sign in to the <b>Denick admin</b> as an editor/admin.</li>
+  <li>Use the <b>Site Selector</b> and choose <b>CardSparky</b>. Everything you add is scoped to the selected site, so this step matters.</li>
+  <li>Open the <b>Content</b> area from the left nav. You'll see tabs: <span class="tag">📢 Announcements</span> <span class="tag">💡 Tips</span> <span class="tag">📰 News</span>, plus a separate <span class="tag">🔗 Affiliates</span> page.</li>
+</ul>
+<p class="muted">Note: content only appears on the live site after both apps are deployed (see section 8). Until then you can still create everything in the admin.</p>
+</div>
+
+<div class="grp">
+<h2>2. Announcements</h2>
+<p>Short notices shown in the Home "📢 Announcements" card. High/Critical priority shows an "Important" badge; pinned items sort to the top.</p>
+<div class="step">
+<b>To post an announcement:</b>
+<ol>
+  <li>Content → <b>Announcements</b> tab (CardSparky selected).</li>
+  <li>Fill in <b>Title</b> and <b>Body</b>.</li>
+  <li>Set <b>Priority</b> (Low / Normal / High / Critical), and optionally <b>Pin</b> it and a <b>target audience</b>.</li>
+  <li>Optionally set <b>Start</b> / <b>End</b> dates to schedule it — it only shows live while inside that window.</li>
+  <li><b>Save.</b> To remove it, delete it (soft delete — it can be restored).</li>
+</ol>
+</div>
+</div>
+
+<div class="grp">
+<h2>3. Tips</h2>
+<p>Rotating hints shown in the Home "💡 Tip of the Moment" card (auto-rotates every ~8 seconds).</p>
+<div class="step">
+<b>To add a tip:</b>
+<ol>
+  <li>Content → <b>Tips</b> tab.</li>
+  <li>Enter <b>Title</b>, <b>Body</b>, pick a <b>Category</b>, <b>Difficulty</b>, and an <b>emoji</b>.</li>
+  <li>Toggle <b>Featured</b> to push it to the front of the rotation.</li>
+  <li><b>Save.</b></li>
+</ol>
+</div>
+</div>
+
+<div class="grp">
+<h2>4. Manufacturer News (with RSS)</h2>
+<p>Shown in the Home "📰 Hobby News" card. Two ways to populate it: add items by hand, or pull them automatically from RSS feeds into a review queue and approve what you want. <b>Only "published" items appear on the site.</b></p>
+
+<h3>4a. Add a news item by hand</h3>
+<div class="step">
+<ol>
+  <li>Content → <b>News</b> tab.</li>
+  <li>Enter the <b>Headline</b>, <b>Source</b> (e.g. Topps), an optional <b>Summary</b>, the <b>Article URL</b>, and an optional <b>Image URL</b>.</li>
+  <li>Set <b>status</b> to <code>published</code> to show it immediately (or <code>draft</code> to hold it).</li>
+  <li><b>Add News.</b></li>
+</ol>
+</div>
+
+<h3>4b. Pull headlines automatically (hybrid RSS)</h3>
+<div class="step">
+<ol>
+  <li>On the News tab, click <b>🔄 Fetch RSS</b>. This pulls the latest items from all enabled feeds into the <b>Pending</b> review queue (deduplicated, so re-running is safe).</li>
+  <li>The view switches to <b>Pending</b>. For each item click <b>Publish</b> (it goes live) or <b>Dismiss</b> (hidden).</li>
+  <li>Published items can be <b>Unpublished</b> later; any item can be edited first with ✏️.</li>
+</ol>
+</div>
+
+<h3>4c. Manage the feed sources</h3>
+<div class="step">
+<ol>
+  <li>On the News tab click <b>⚙️ Feeds</b>.</li>
+  <li>Seeded sources: Topps, Panini, Upper Deck, Bowman, Leaf, Fanatics, Donruss, Cardboard Connection.</li>
+  <li><b>Add</b> a feed with a name + RSS URL, toggle any on/off with the checkbox, or remove with 🗑️.</li>
+</ol>
+</div>
+<p class="muted">Optional: an automatic scheduled fetch can run on the server if <code>NEWS_RSS_AUTOFETCH=true</code> is set (off by default). You can always fetch on demand with the button.</p>
+</div>
+
+<div class="grp">
+<h2>5. Affiliate cards (Shop &amp; Grade, with images)</h2>
+<p>Shown in the Home "🛒 Shop &amp; Grade" card (to guests and signed-in members). This is how you add affiliate links and pictures.</p>
+<div class="step">
+<b>To add an affiliate card:</b>
+<ol>
+  <li>Left nav → <b>Affiliates</b> (CardSparky selected).</li>
+  <li>Click <b>+ Add Card</b>.</li>
+  <li>Choose the <b>Page</b> = <b>Home (Shop &amp; Grade)</b> so it shows on the Home page.</li>
+  <li>Fill in <b>Title</b>, <b>Affiliate URL</b> (required), <b>Button Text</b> (CTA), and an optional <b>Tag</b> (e.g. Amazon) and <b>Description</b>.</li>
+  <li><b>Picture:</b> either paste an <b>Image URL</b>, or click <b>📁 Upload image</b> (PNG/JPG/WebP/GIF, up to 5&nbsp;MB) — a preview appears. If there's no image, the <b>emoji icon</b> is used as a fallback.</li>
+  <li>Set <b>Sort Order</b> (lower shows first) and leave <b>Active</b> checked.</li>
+  <li><b>Save.</b> Up to the first four active cards show on Home.</li>
+</ol>
+</div>
+<div class="callout"><b>Why here and not in CardSparky?</b> The old CardSparky affiliate editor was unauthenticated and image-less. Management now lives only in Denick (secure, image-capable), and CardSparky just displays the cards.</div>
+</div>
+
+<div class="grp">
+<h2>6. What shows on Home — and to whom</h2>
+<p>Sections appear based on who's visiting. You don't configure this per-visitor; it's built in.</p>
+<table>
+  <tr><th style="width:26%">Section</th><th style="width:30%">Who sees it</th><th>Source</th></tr>
+  <tr><td>📢 Announcements</td><td>Everyone</td><td>Denick → Announcements</td></tr>
+  <tr><td>📰 Hobby News</td><td>Everyone</td><td>Denick → News (published)</td></tr>
+  <tr><td>📈 Market Movers</td><td>Everyone</td><td>Automatic (see §7)</td></tr>
+  <tr><td>👥 Community Activity</td><td>Everyone</td><td>Automatic (see §7)</td></tr>
+  <tr><td>🆕 New &amp; Recent Sets</td><td>Everyone</td><td>Automatic (see §7)</td></tr>
+  <tr><td>💡 Tip of the Moment</td><td>Everyone</td><td>Denick → Tips</td></tr>
+  <tr><td>🛒 Shop &amp; Grade (affiliate)</td><td>Everyone</td><td>Denick → Affiliates</td></tr>
+  <tr><td>📬 Newsletter signup</td><td>Guests</td><td>Automatic capture</td></tr>
+  <tr><td>📊 Your KPIs, ↩️ Continue, ⭐ Quick Access</td><td>Signed-in members</td><td>Their own collection</td></tr>
+  <tr><td>📚 Getting Started, 🔓 Why Sign Up</td><td>Guests</td><td>Built-in</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>7. The automatic widgets (no action needed)</h2>
+<p>These populate themselves from the CardSparky collection database and refresh on a short cache. Nothing to manage.</p>
+<ul>
+  <li><b>Market Movers</b> — most-collected sets, plus biggest price gainers/decliners once price history accrues. Anonymized (counts only).</li>
+  <li><b>Community Activity</b> — total cards tracked, number of collectors, cards added this week, trending players.</li>
+  <li><b>New &amp; Recent Sets</b> — sets from the newest release years in the catalog.</li>
+  <li><b>Newsletter</b> — captures guest emails (deduped, spam-guarded). View subscribers in the <code>email_subscribers</code> table.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>8. Going live (deployment)</h2>
+<div class="callout"><b>Until deployed, the live site shows the old version.</b> Content you create in the admin won't appear on cardsparky.com until both apps are deployed and connected.</div>
+<ol>
+  <li><b>Deploy Denick</b> (the content hub + its public API).</li>
+  <li>In CardSparky's production build, set <code>VITE_DENICK_API_URL</code> to the Denick origin (e.g. <code>https://denick.com</code>) so CardSparky can read content cross-site.</li>
+  <li><b>Deploy CardSparky</b> (server + rebuilt site) via the usual rsync + <code>pm2 restart</code>.</li>
+  <li>Run the one-time <b>affiliate migration</b> to carry any existing CardSparky affiliate links into Denick:
+    <pre>node scripts/migrate-affiliate-cards.mjs          # dry run
+node scripts/migrate-affiliate-cards.mjs --apply  # perform</pre>
+  </li>
+  <li>Seed content: add Announcements, Tips, News, and Affiliate cards for CardSparky in the Denick admin.</li>
+</ol>
+</div>
+
+<div class="grp">
+<h2>9. Quick checks &amp; troubleshooting</h2>
+<ul>
+  <li><b>Is content flowing?</b> Open <code>&lt;denick&gt;/api/content/public/1</code> in a browser — you should see JSON with <code>announcements</code>, <code>tips</code>, <code>news</code>, and <code>affiliates</code> arrays for CardSparky (site 1).</li>
+  <li><b>News not showing?</b> Make sure the item's status is <code>published</code> (pending/draft/dismissed don't show).</li>
+  <li><b>Announcement not showing?</b> Check its Start/End dates — it only shows inside the window and when not archived.</li>
+  <li><b>Affiliate card missing?</b> Confirm it's <b>Active</b>, on the <b>Home</b> page, and within the first few by sort order.</li>
+  <li><b>Image not loading?</b> Re-check the Image URL, or re-upload. Uploaded images are served from Denick's <code>/uploads/</code> path.</li>
+  <li><b>Nothing shows on the live site?</b> Verify <code>VITE_DENICK_API_URL</code> is set in CardSparky's build and that Denick is reachable.</li>
+</ul>
+</div>
+
+<p class="foot">Companion to the two tracker projects: "Denick Content Hub — CardSparky News &amp; Affiliate" (#88) and "CardSparky Home Tab Enhancements" (#89). Generated as a walkthrough of the delivered features.</p>
+
+</body>
+</html>

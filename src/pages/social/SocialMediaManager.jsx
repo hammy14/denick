@@ -31,7 +31,9 @@ export default function SocialMediaManager() {
     try {
       const res = await authFetch(`${API}/accounts`)
       if (res.ok) setAccounts(await res.json())
-    } catch {}
+    } catch (err) {
+      // Silently fail
+    }
   }
 
   useEffect(() => { load() }, [])

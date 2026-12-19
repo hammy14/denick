@@ -20,6 +20,7 @@ import SocialAnalytics from './pages/social/SocialAnalytics'
 import RedditManager from './pages/social/RedditManager'
 import ContentManager from './pages/content/ContentManager'
 import AffiliateManager from './pages/content/AffiliateManager'
+import ArticleManager from './pages/content/ArticleManager'
 import NewsManager from './pages/content/NewsManager'
 import SeoResearch from './pages/seo/SeoResearch'
 import SeoAuditChecklist from './pages/seo/SeoAuditChecklist'
@@ -113,6 +114,7 @@ function AppContent() {
         <Route path="/content/tips" element={<ContentManager />} />
         <Route path="/content/news" element={<NewsManager />} />
         <Route path="/content/affiliates" element={<AffiliateManager />} />
+        <Route path="/content/articles" element={<ArticleManager />} />
         {/* Social */}
         <Route path="/social/accounts" element={<SocialMediaManager />} />
         <Route path="/social/posts" element={<SocialPostsManager />} />

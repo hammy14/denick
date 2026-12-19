@@ -23,7 +23,9 @@ export default function SocialAnalytics() {
     try {
       const res = await authFetch(`${API}/analytics`)
       if (res.ok) setData(await res.json())
-    } catch {}
+    } catch (err) {
+      // Silently fail
+    }
     setLoading(false)
   }
 

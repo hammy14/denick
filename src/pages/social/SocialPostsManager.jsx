@@ -30,18 +30,34 @@ export default function SocialPostsManager() {
   const showToast = useToast()
 
   async function loadAccounts() {
-    try { const r = await authFetch(`${API}/accounts`); if (r.ok) setAccounts(await r.json()) } catch {}
+    try {
+      const r = await authFetch(`${API}/accounts`)
+      if (r.ok) setAccounts(await r.json())
+    } catch (err) {
+      // Silently fail
+    }
   }
   async function loadPosts() {
     try {
       const params = new URLSearchParams({ perpage: '100' })
       if (filterStatus) params.set('status', filterStatus)
       const r = await authFetch(`${API}/posts?${params}`)
-      if (r.ok) { const d = await r.json(); setPosts(d.rows || []); setTotal(d.total || 0) }
-    } catch {}
+      if (r.ok) {
+        const d = await r.json()
+        setPosts(d.rows || [])
+        setTotal(d.total || 0)
+      }
+    } catch (err) {
+      // Silently fail
+    }
   }
   async function loadTemplates() {
-    try { const r = await authFetch(`${API}/templates`); if (r.ok) setTemplates(await r.json()) } catch {}
+    try {
+      const r = await authFetch(`${API}/templates`)
+      if (r.ok) setTemplates(await r.json())
+    } catch (err) {
+      // Silently fail
+    }
   }
 
   useEffect(() => { loadAccounts(); loadPosts(); loadTemplates() }, [])

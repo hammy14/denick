@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project Tracker — Quick Reference Guide</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.38; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 12.5px; margin: 13px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 10px 0 4px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 7px; }
+  th, td { border: 1px solid #d5dae2; padding: 3.5px 6px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  pre { background: #0b1f3a; color: #e8eef7; padding: 8px 10px; border-radius: 5px; font-size: 8.8px; line-height: 1.45; overflow: hidden; white-space: pre-wrap; margin: 4px 0 8px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .pill { font-weight: 700; }
+  .muted { color: #5b6472; }
+  .two { display: flex; gap: 12px; }
+  .two > div { flex: 1; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+  .bad td:first-child { font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Project Tracker — Quick Reference Guide</h1>
+<p class="sub">Two steering files, one matched pair. <b>API must be up:</b> <code>npm run dev</code> → <code>http://localhost:3001</code>. Writes always go through the API, never direct SQL.</p>
+
+<div class="grp">
+<h2>The flow</h2>
+<p><code>#project-creation</code> (set up + approve) &nbsp;→&nbsp; <code>#work-tasks</code> (build + time it)</p>
+<table>
+  <tr><th style="width:16%"></th><th>#project-creation</th><th>#work-tasks</th></tr>
+  <tr><td><b>You say</b></td><td>site + area + bullets</td><td>task IDs or a range</td></tr>
+  <tr><td><b>AI does</b></td><td>review code, tag, phase, estimate, <b>show plan + wait</b></td><td>mark In Progress, time, build, validate, mark Done</td></tr>
+  <tr><td><b>Sets</b></td><td><code>est_hours</code> (human)</td><td><code>actual_hours</code> (AI), status</td></tr>
+  <tr><td><b>Gate</b></td><td>no build before approval</td><td>stop-on-failure, don't skip</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Two numbers</h2>
+<ul>
+  <li><b><code>est_hours</code></b> = human estimate, set at <b>creation</b>, never touched again.</li>
+  <li><b><code>actual_hours</code></b> = real AI wall-clock, written only when the task is <b>worked</b>. Left empty at creation.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Prompts</h2>
+<pre>#project-creation Create a project for Denick — Research Tab:
+- add CSV export
+- save &amp; re-run searches
+- keyword save button seems broken        (add "plan only" to review without building)
+
+#work-tasks work tasks 1887 to 1891
+#work-tasks do tasks 1902, 1905, and 1910
+#work-tasks resume project 67 — continue where the last session stopped</pre>
+</div>
+
+<div class="grp">
+<h2>Source pills — every task is tagged</h2>
+<p>🔴 <span class="pill">System Issue</span> — bug the AI found &nbsp;·&nbsp; 🟢 <span class="pill">Your Ask</span> — your bullet &nbsp;·&nbsp; 🔵 <span class="pill">Recommendation</span> — AI's add-on</p>
+</div>
+
+<div class="grp">
+<h2>Approval plan looks like</h2>
+<pre>PROJECT: Denick Research Tab Enhancements 06252026   (Site: Denick / id 3)
+── Phase 1: Foundation ──
+🔴 Fix keyword save endpoint     [Critical · S]
+🟢 Add CSV export                [High · M]
+Totals: 5 tasks · 🔴1 🟢2 🔵2 · est ~34h human / ~17h AI · size: M</pre>
+<p class="muted">Approve (and answer any questions) → AI generates + runs the API script.</p>
+</div>
+
+<div class="grp">
+<h2>Progress / summary looks like</h2>
+<pre>[2/5] ✅ #1888 Add CSV export — done (0.3h actual vs 4h est)
+[3/5] 🔧 #1889 Saved-searches panel — in progress
+...
+Batch complete: tasks 1887–1891
+✅ Done: 1887,1888,1890,1891   ⏸️ Blocked: 1889 (missing field `saved_at`)
+Actual: 1.4h AI total (vs 22h human est)   Validation: syntax ✓ frontend ✓</pre>
+</div>
+
+<div class="grp">
+<h2>Reference tables</h2>
+<div class="two">
+<div>
+<h3>Sites</h3>
+<table>
+  <tr><th>ID</th><th>Site</th></tr>
+  <tr><td>1</td><td>CardSparky</td></tr>
+  <tr><td>2</td><td>CaseCipher</td></tr>
+  <tr><td>3</td><td>Denick</td></tr>
+  <tr><td>4</td><td>SoccerBeacon</td></tr>
+  <tr><td>5</td><td>CardVaultIndex</td></tr>
+  <tr><td>6</td><td>Dark History America</td></tr>
+</table>
+</div>
+<div>
+<h3>Shirt size</h3>
+<table>
+  <tr><th>Size</th><th>Hours</th></tr>
+  <tr><td>XS</td><td>1–2</td></tr>
+  <tr><td>S</td><td>2–4</td></tr>
+  <tr><td>M</td><td>4–8</td></tr>
+  <tr><td>L</td><td>8–16</td></tr>
+  <tr><td>XL</td><td>16+</td></tr>
+</table>
+</div>
+</div>
+<table>
+  <tr><th style="width:16%">Priority</th><td>Critical (blocking/security/data-loss) · High (soon) · Medium (polish) · Low (nice-to-have)</td></tr>
+  <tr><th>Phases</th><td>1 Foundation/blocking · 2 Core · 3 Advanced · 4 Testing/polish &nbsp; (phase order = work order; critical → Phase 1)</td></tr>
+  <tr><th>Defaults</th><td>type <code>Enhancement</code> · status <code>Backlog</code> · assignee <code>Eric</code> · model <code>Auto</code></td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>actual_hours math &amp; resume rule</h2>
+<ul>
+  <li><b>Math:</b> <code>In Progress</code> → <code>Done</code> wall-clock, decimal hours (15 min = 0.25, 6 min = 0.1), 2 decimals, floor 0.05. Write via <code>PUT /pt/tasks/:id/progress</code> (touches status / actual_hours / done only).</li>
+  <li><b>Resume:</b> status is the breadcrumb. Continue from the first <code>In Progress</code> task (re-check its code), then remaining <code>Backlog</code> in order. Never re-do <code>Done</code>.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Don't</h2>
+<p>Hardcode a token (sign from <code>JWT_SECRET</code> at runtime) · write directly to the DB for creates/updates · use Unicode arrows in DB data (ASCII only) · set <code>actual_hours</code> at creation · build before approval · mark a blocked task <code>Done</code>.</p>
+</div>
+
+<p class="foot">Full walkthrough: PROJECT_TRACKER_USER_GUIDE. Generated from the <code>#project-creation</code> and <code>#work-tasks</code> steering files.</p>
+
+</body>
+</html>

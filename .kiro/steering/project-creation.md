@@ -10,6 +10,20 @@ This steering file provides a consistent, repeatable process for creating projec
 
 ---
 
+## Defaults (don't restate these in every prompt)
+
+These apply to every project/task created through this flow unless the user overrides them:
+
+- **assignee** = `Eric`
+- **model** = the agent's current Kiro session model, verbatim (fallback `Auto`)
+- **actual_hours** = always empty at creation (set later by `#work-tasks`)
+- **site_id** = auto-detected from the active workspace (see map in Site IDs)
+- **status** = `Idea` for new tasks, `Active` for new projects
+
+So the minimal prompt is just the feature area plus bullets: `#project-creation Research Tab enhancements: <bullets>`.
+
+---
+
 ## Prompt Examples
 
 Reference this file, name the site + area, and list your bullets. The AI reviews the code, tags each task (🔴 system issue / 🟢 your ask / 🔵 recommendation), organizes phases, sets `est_hours` (human time), then shows an approval plan and asks questions BEFORE building. `actual_hours` is left empty on purpose.
@@ -89,6 +103,21 @@ async function api(path, body) {
 | 5  | CardVaultIndex |
 | 6  | Dark History America |
 
+### Auto-detect site from workspace
+
+When the user doesn't name a site, infer `site_id` from the active workspace folder instead of asking:
+
+| Workspace folder | site_id | Site |
+|------------------|---------|------|
+| `cardsparky` | 1 | CardSparky |
+| `casecipher` | 2 | CaseCipher |
+| `denick` | 3 | Denick |
+| `soccerbeacon` | 4 | SoccerBeacon |
+| `cardvaultindex` | 5 | CardVaultIndex |
+| `darkhistoryamerica` | 6 | Dark History America |
+
+State the detected site in the approval plan ("Site: Denick / id 3") so the user can correct it. Ask only if the workspace isn't one of these.
+
 ---
 
 ## Project Schema
@@ -104,7 +133,7 @@ async function api(path, body) {
 | name | string | Required | Clear, descriptive project name |
 | description | string | Required | Comprehensive description of scope and goals |
 | status | enum | Active, In Progress, On Hold, Completed, Cancelled | Default: Active |
-| site_id | int | 1-6 | See Site IDs table above |
+| site_id | int | 1-6 | See Site IDs table. Auto-detect from the active workspace when not stated — see map below. |
 
 Returns `{ ok: true, id }` — capture `id` to use as `project_id` for tasks.
 
@@ -118,7 +147,7 @@ Returns `{ ok: true, id }` — capture `id` to use as `project_id` for tasks.
 {
   "project_id": 42, "title": "...", "description": "...",
   "type": "Enhancement", "status": "Backlog", "priority": "High",
-  "shirt_size": "M", "assignee": "Erico", "phase": 1,
+  "shirt_size": "M", "assignee": "Eric", "phase": 1,
   "est_hours": 8, "model": "Auto", "plan": "1. ...\n2. ..."
 }
 ```
@@ -128,13 +157,13 @@ Returns `{ ok: true, id }` — capture `id` to use as `project_id` for tasks.
 | project_id | int | Required | Links to parent project (from project create response) |
 | title | string | Required | Clear, action-oriented task name |
 | description | string | Required | Detailed explanation of what needs to be done |
-| type | enum | Enhancement, Bug, Change Request | Default: Enhancement |
-| status | enum | Idea, Backlog, In Progress, In Review, Done, Cancelled | Default: Backlog |
+| type | enum | Enhancement, Bug, Change Request, Chore, Spike | Default: Enhancement. Use **Chore** for deps/config/cleanup, **Spike** for research/investigation. |
+| status | enum | Idea, Backlog, In Progress, Blocked, Manual, In Review, Done, Cancelled | **Default on create: Idea.** Use **Blocked** for a task waiting on a dependency; use **Manual** for work the human must do by hand outside Kiro (e.g. DNS/GoDaddy change, Stripe dashboard, file upload, an external approval). |
 | priority | enum | Low, Medium, High, Critical | See Priority Guidelines below |
 | shirt_size | enum | XS, S, M, L, XL | See Size Guidelines below |
-| assignee | string | Required | Person assigned (typically "Erico") |
+| assignee | string | Required | Person assigned (typically "Eric") |
 | phase | int | 1-10 | Phase number for phased approach |
-| est_hours | decimal | Required | **Hours for the HUMAN (Erico) to do this task.** Set at creation. |
+| est_hours | decimal | Required | **Hours for the HUMAN (Eric) to do this task.** Set at creation. |
 | actual_hours | decimal | **Leave unset at creation** | Filled in later by the work-tasks flow with the real time the AI took. See note below. |
 | model | string | Required | Set to the agent's current Kiro session model verbatim (e.g., "Claude Opus 4.8"), or "Auto". Free-text VARCHAR, not an enum — unknown values self-register and appear in the tracker's model dropdown via `GET /api/pt/models`, so a new Kiro model never needs a schema or code change. |
 | plan | string | Required | Step-by-step implementation plan |
@@ -149,11 +178,20 @@ Returns `{ ok: true, id }` — capture `id` to use as `project_id` for tasks.
 | Field | Type | Notes |
 |-------|------|-------|
 | release_id | int | Links to a release |
+| work_id | int | Links the task to a *work* (an optional grouping layer between project and tasks). See note below. |
 | done | string | Notes on what was accomplished |
 | sort_order | int | Display order (default: 0) |
-| impact | int (1-5) | Business impact score |
-| effort | int (1-5) | Implementation effort score |
+| impact | int (1-5) | Business/user value. **Set this on every 🔵 recommendation** so its inclusion is justified, not arbitrary. |
+| effort | int (1-5) | Implementation cost. Pair with impact: high-impact/low-effort 🔵s are the easy yes; low-impact/high-effort ones should usually be dropped or deferred. |
 | checklist | JSON | Subtask checklist items |
+
+#### Works (optional grouping layer)
+
+The tracker supports a `Project → Work → Tasks` hierarchy: a **work** groups related tasks under a project (managed in the Work Manager UI, `/pt/works`). **The standard creation flow organizes by phase, not works, and leaves `work_id` unset** — that's intentional, so don't create works unless the user asks for them. If the user does want tasks grouped into works, create the works first (`POST /pt/works`), then set each task's `work_id`. Phases and works are independent: a task can have both a `phase` and a `work_id`.
+
+#### impact / effort — when to set them
+
+These two scores power the tracker's value/effort prioritization. Setting them is optional for 🟢 asks and 🔴 fixes (those get done regardless), but **set both on every 🔵 recommendation**. A 🔵 without an impact/effort justification shouldn't be in the plan — the scores are how the user decides whether to keep or drop it during approval.
 
 Returns `{ ok: true, id }`.
 
@@ -185,7 +223,7 @@ Returns `{ ok: true, id }`.
 ## Hour Estimation Guidelines
 
 ### Est Hours (Human) — set at creation
-- This is how long it would take **Erico (the human)** to do the task by hand.
+- This is how long it would take **Eric (the human)** to do the task by hand.
 - Factor in: research, design decisions, testing, code review, debugging.
 - Include time for edge cases and error handling.
 - Account for context-switching and documentation.
@@ -221,15 +259,40 @@ Break projects into logical phases:
 
 Never generate or run the creation script until the user has seen and approved the plan. Always present the full plan first using the format below, then wait for explicit approval.
 
+### Fast path for tiny work
+
+When the request is a **single task** that is **XS or S**, with **no 🔴 system issues** found during review, skip the phase grouping and full plan format. Show a one-line preview instead and create it on approval:
+
+```
++ Task: 🟢 Add CSV export to research table   [High · S]   (Site: Denick / id 3)
+```
+
+Still wait for approval, still set `est_hours`, still leave `actual_hours` empty. Anything larger than S, anything with more than one task, or anything where review surfaced a 🔴 system issue uses the full Approval Plan Format below.
+
+### Review Lenses (what the code review must check)
+
+Before producing the task plan, walk the user's request AND the surrounding code through each lens below. These are a *coverage checklist*, not task categories — they make sure each class of risk is examined. Any finding becomes a task tagged with a pill (🔴 if it's a real problem the work would hit, 🔵 if it's a safeguard worth proposing). The pill records *why* the task exists; the lens makes sure it got *looked at*.
+
+| Lens | Ask | Typical finding |
+|------|-----|-----------------|
+| **Downstream / ripple impact** | What else calls this code, query, endpoint, or table? What breaks if it changes? | Shared query also feeds a dashboard → 🔴 regression, or 🔵 add a regression test |
+| **Security** | Auth/authorization, input validation, injection, secrets, data exposure on the new path? | Missing `requireAuth`, unparameterized query, PII in a response → 🔴 |
+| **Data integrity & migrations** | Does this need a schema/ENUM change? Is existing data backfilled? Is the change reversible? | New column with no default, existing rows left invalid → 🔴 migration task |
+| **Error handling** | What happens on failure, empty input, timeout, partial write? | Unhandled rejection, silent catch, no user-facing error → 🔴 or 🔵 |
+| **Test coverage** | Is there a test for the changed behavior and its edge cases? | No test around the modified path → 🔵 test task |
+| **Breaking / API changes** | Does this change a response shape, route, or contract the frontend or other sites depend on? | Renamed field the UI reads → 🔴, needs coordinated change |
+
+If a lens surfaces nothing, that's fine — don't invent tasks to fill it. List only real findings. If a lens can't be assessed (e.g. you can't see the frontend from this workspace), say so in the approval plan rather than assuming it's clean.
+
 ### Source Color Legend
 
 Every task is tagged with a colored pill showing where it came from:
 
 | Pill | Source | Meaning |
 |------|--------|---------|
-| 🔴 | System Issue | A bug, broken behavior, or problem the AI found while reviewing code (not requested by the user) |
+| 🔴 | System Issue | A bug, broken behavior, or risk the AI found while reviewing code through the lenses above (not requested by the user) |
 | 🟢 | Your Ask | A task that comes directly from the user's bullet points |
-| 🔵 | Recommendation | An improvement the AI is proposing on top of what was asked |
+| 🔵 | Recommendation | An improvement or safeguard the AI is proposing on top of what was asked |
 
 ### Approval Plan Format
 
@@ -301,7 +364,7 @@ const TASKS = [
     status: 'Backlog',
     priority: 'High',
     shirt_size: 'M',
-    assignee: 'Erico',
+    assignee: 'Eric',
     phase: 1,
     est_hours: 8,           // HUMAN estimate — actual_hours is left out on purpose
     model: 'Claude Opus 4.8', // the agent's current Kiro session model, verbatim
@@ -345,7 +408,7 @@ main()
 ## Workflow: Creating a Project
 
 1. **Define scope** - What feature/area are you enhancing?
-2. **Review existing code** - Understand current implementation, find 🔴 system issues
+2. **Review existing code through every Review Lens** - Understand current implementation, then walk downstream impact, security, data/migrations, error handling, test coverage, and breaking changes (see Review Lenses). Capture real findings as 🔴 issues or 🔵 safeguards.
 3. **Categorize tasks** - Tag each as 🔴 system issue, 🟢 your ask, or 🔵 recommendation
 4. **Organize into phases** - Group by dependency and priority; phase order = work order
 5. **Estimate hours** - Be realistic about effort
@@ -361,6 +424,7 @@ main()
 
 ## Checklist Before Execution
 
+- [ ] Code was reviewed through all Review Lenses (downstream impact, security, data/migrations, error handling, tests, breaking changes); any that couldn't be assessed were called out
 - [ ] Preview & Approval plan was shown with phases, pills (🔴🟢🔵), and totals
 - [ ] All open questions answered and user gave explicit approval to build
 - [ ] Project name includes date and site reference
@@ -370,7 +434,7 @@ main()
 - [ ] Critical/blocking tasks are in Phase 1
 - [ ] Hour estimates are realistic
 - [ ] Plans have numbered steps (minimum 5 steps per task)
-- [ ] Assignee is set (default: "Erico")
+- [ ] Assignee is set (default: "Eric")
 - [ ] Model is set to the agent's current Kiro session model verbatim (fallback: "Auto")
 - [ ] Site ID matches the target site
 - [ ] Script calls the REST API (not direct DB) and signs the token from JWT_SECRET (never hardcode)
@@ -381,10 +445,10 @@ main()
 ## Quick Reference: Common Field Values
 
 ```
-Type:      Enhancement | Bug | Change Request
-Status:    Backlog (default for new tasks)
+Type:      Enhancement | Bug | Change Request | Chore | Spike
+Status:    Idea (default on create)
 Priority:  Critical | High | Medium | Low
 Size:      XS | S | M | L | XL
-Assignee:  Erico
+Assignee:  Eric
 Model:     the agent's current Kiro session model verbatim (e.g., Claude Opus 4.8), or Auto
 ```

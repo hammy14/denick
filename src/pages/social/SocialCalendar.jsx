@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { authFetch } from '../../context/AuthContext'
+import { useSite } from '../../context/SiteContext'
 import { API_BASE } from '../../config/api'
 
 const API = `${API_BASE}/api/social`
@@ -8,18 +9,28 @@ const STATUS_COLORS = { Draft: 'var(--text-muted)', Scheduled: 'var(--blue)', Pu
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export default function SocialCalendar() {
+  const { activeSite } = useSite()
   const [posts, setPosts] = useState([])
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [selectedDay, setSelectedDay] = useState(null)
+  const [draggedPost, setDraggedPost] = useState(null)
+  const [showTimePickerFor, setShowTimePickerFor] = useState(null)
+  const [timePickerValue, setTimePickerValue] = useState('')
 
   async function load() {
     try {
-      const res = await authFetch(`${API}/posts?perpage=500`)
-      if (res.ok) { const d = await res.json(); setPosts(d.rows || []) }
-    } catch {}
+      const siteId = activeSite?.id || 3
+      const res = await authFetch(`${API}/posts?perpage=500&site_id=${siteId}`)
+      if (res.ok) {
+        const d = await res.json()
+        setPosts(d.rows || [])
+      }
+    } catch (err) {
+      // Silently fail
+    }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [activeSite])
 
   const year = month.getFullYear()
   const mo = month.getMonth()
@@ -50,6 +61,55 @@ export default function SocialCalendar() {
     return `${year}-${String(mo + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
   }
 
+  // Drag and drop handlers (Task 583)
+  async function handleDragStart(e, post) {
+    setDraggedPost(post)
+    e.dataTransfer.effectAllowed = 'move'
+  }
+
+  async function handleDragOver(e) {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+
+  async function handleDrop(e, day) {
+    e.preventDefault()
+    if (!draggedPost) return
+    
+    const newDate = dateStr(day)
+    const newDateTime = `${newDate}T12:00:00`
+    
+    try {
+      const res = await authFetch(`${API}/posts/${draggedPost.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...draggedPost, scheduled_at: newDateTime })
+      })
+      if (res.ok) {
+        await load()
+      }
+    } catch (err) {
+      console.error('Failed to reschedule post:', err)
+    }
+    setDraggedPost(null)
+  }
+
+  async function updatePostTime(post, newTime) {
+    try {
+      const res = await authFetch(`${API}/posts/${post.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...post, scheduled_at: newTime })
+      })
+      if (res.ok) {
+        await load()
+        setShowTimePickerFor(null)
+      }
+    } catch (err) {
+      console.error('Failed to update post time:', err)
+    }
+  }
+
   const selectedPosts = selectedDay ? (postsByDate[dateStr(selectedDay)] || []) : []
 
   return (
@@ -74,23 +134,44 @@ export default function SocialCalendar() {
           const dayPosts = postsByDate[ds] || []
           const isToday = ds === todayStr
           const isSelected = selectedDay === day
+          const isDragOver = draggedPost && draggedPost.id !== undefined
           return (
             <div
               key={day}
               onClick={() => setSelectedDay(isSelected ? null : day)}
+              onDragOver={handleDragOver}
+              onDrop={(e) => handleDrop(e, day)}
               style={{
-                background: isSelected ? 'var(--brand-subtle)' : 'var(--card)',
+                background: isSelected ? 'var(--brand-subtle)' : isDragOver ? 'rgba(59, 130, 246, 0.1)' : 'var(--card)',
                 minHeight: 80, padding: 'var(--sp-1)', cursor: 'pointer',
                 borderLeft: isToday ? '3px solid var(--blue)' : undefined,
+                border: isDragOver ? '2px dashed var(--blue)' : undefined,
                 transition: 'background 0.15s',
               }}
               onMouseEnter={e => { if (!isSelected) e.currentTarget.style.background = 'var(--gray-50)' }}
-              onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = 'var(--card)' }}
+              onMouseLeave={e => { if (!isSelected) e.currentTarget.style.background = isDragOver ? 'rgba(59, 130, 246, 0.1)' : 'var(--card)' }}
             >
               <div style={{ fontSize: '0.78rem', fontWeight: isToday ? 700 : 400, color: isToday ? 'var(--blue)' : 'var(--text-muted)', marginBottom: 2 }}>{day}</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                 {dayPosts.slice(0, 3).map(p => (
-                  <div key={p.id} style={{ fontSize: '0.65rem', padding: '1px 4px', borderRadius: 3, background: `${STATUS_COLORS[p.status]}18`, color: STATUS_COLORS[p.status], overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  <div 
+                    key={p.id} 
+                    draggable
+                    onDragStart={(e) => handleDragStart(e, p)}
+                    style={{ 
+                      fontSize: '0.65rem', 
+                      padding: '1px 4px', 
+                      borderRadius: 3, 
+                      background: `${STATUS_COLORS[p.status]}18`, 
+                      color: STATUS_COLORS[p.status], 
+                      overflow: 'hidden', 
+                      textOverflow: 'ellipsis', 
+                      whiteSpace: 'nowrap',
+                      cursor: 'grab',
+                      opacity: draggedPost?.id === p.id ? 0.5 : 1
+                    }}
+                    title="Drag to reschedule"
+                  >
                     {p.platform_icon || PLATFORM_ICONS[p.platform] || '📝'} {p.title || p.body?.slice(0, 20)}
                   </div>
                 ))}
@@ -115,7 +196,7 @@ export default function SocialCalendar() {
               {selectedPosts.map(p => {
                 const eng = typeof p.engagement_data === 'string' ? JSON.parse(p.engagement_data || '{}') : (p.engagement_data || {})
                 return (
-                  <div key={p.id} className="home-card" style={{ padding: 'var(--sp-3)', display: 'flex', gap: 'var(--sp-3)', alignItems: 'flex-start' }}>
+                  <div key={p.id} className="home-card" style={{ padding: 'var(--sp-3)', display: 'flex', gap: 'var(--sp-3)', alignItems: 'flex-start', position: 'relative' }}>
                     <span style={{ fontSize: '1.3rem' }}>{p.platform_icon || PLATFORM_ICONS[p.platform] || '📝'}</span>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', gap: 'var(--sp-2)', alignItems: 'center', marginBottom: 2 }}>
@@ -130,6 +211,39 @@ export default function SocialCalendar() {
                           👍 {eng.likes || 0} · 🔄 {eng.shares || 0} · 💬 {eng.comments || 0}
                         </div>
                       ) : null}
+                      {/* Time picker for precise scheduling (Task 583) */}
+                      {showTimePickerFor === p.id ? (
+                        <div style={{ marginTop: 'var(--sp-2)', display: 'flex', gap: 'var(--sp-2)', alignItems: 'center' }}>
+                          <input 
+                            type="datetime-local" 
+                            value={timePickerValue}
+                            onChange={(e) => setTimePickerValue(e.target.value)}
+                            style={{ padding: '0.4rem', borderRadius: 4, border: '1px solid var(--border)', fontSize: '0.8rem' }}
+                          />
+                          <button 
+                            onClick={() => updatePostTime(p, timePickerValue)}
+                            style={{ padding: '0.4rem 0.8rem', background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: '0.8rem' }}
+                          >
+                            ✓ Set
+                          </button>
+                          <button 
+                            onClick={() => setShowTimePickerFor(null)}
+                            style={{ padding: '0.4rem 0.8rem', background: 'var(--gray-200)', color: 'var(--text)', border: 'none', borderRadius: 4, cursor: 'pointer', fontSize: '0.8rem' }}
+                          >
+                            ✕ Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button 
+                          onClick={() => {
+                            setShowTimePickerFor(p.id)
+                            setTimePickerValue(p.scheduled_at || new Date().toISOString().slice(0, 16))
+                          }}
+                          style={{ marginTop: 'var(--sp-2)', padding: '0.4rem 0.8rem', background: 'var(--brand-subtle)', color: 'var(--blue)', border: '1px solid var(--blue)', borderRadius: 4, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                        >
+                          ⏰ Set Time
+                        </button>
+                      )}
                     </div>
                   </div>
                 )

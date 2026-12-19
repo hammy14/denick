@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project Tracker — User Guide</title>
+<style>
+  @page { size: letter; margin: 0.65in 0.6in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10.5px; line-height: 1.45; margin: 0; }
+  h1 { font-size: 21px; margin: 0 0 3px; color: #0271eb; }
+  h2 { font-size: 14px; margin: 18px 0 6px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11.5px; margin: 12px 0 4px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 10px; margin: 0 0 10px; }
+  p { margin: 5px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 5px 0 9px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9.5px; }
+  pre { background: #0b1f3a; color: #e8eef7; padding: 9px 11px; border-radius: 5px; font-size: 9px; line-height: 1.5; white-space: pre-wrap; margin: 5px 0 9px; }
+  ul, ol { margin: 5px 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  .muted { color: #5b6472; }
+  .grp { page-break-inside: avoid; }
+  .callout { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 5px; padding: 8px 11px; margin: 8px 0; font-size: 10px; }
+  .foot { margin-top: 16px; color: #5b6472; font-size: 9px; border-top: 1px solid #d5dae2; padding-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>Project Tracker — User Guide</h1>
+<p class="sub">How to create projects/tasks and work them with the <code>#project-creation</code> and <code>#work-tasks</code> steering files — a matched pair: one sets work up, the other does it and records how long it took.</p>
+
+<div class="callout">
+<b>Prerequisite for both flows:</b> the API server must be running at <code>http://localhost:3001</code> (<code>npm run dev</code>).<br>
+<b>Golden rule:</b> writes always go through the REST API, never direct SQL. The API validates input, writes the activity log, and recalculates project shirt size. Reads may use a direct DB connection.
+</div>
+
+<div class="grp">
+<h2>1. The big picture</h2>
+<pre>   YOU describe a site + bullets                AI builds the tasks later
+   ─────────────────────────────                ─────────────────────────
+   #project-creation                            #work-tasks
+        │                                             │
+        ▼                                             ▼
+   AI reviews code, tags tasks,              AI marks each In Progress,
+   phases them, sets est_hours (human),      times it, implements, validates,
+   shows an approval plan ─── you approve ──▶ marks Done + writes actual_hours (AI)</pre>
+<p>Two numbers tell the story of every task:</p>
+<table>
+  <tr><th style="width:18%">Field</th><th style="width:16%">Who</th><th style="width:16%">When set</th><th>Meaning</th></tr>
+  <tr><td><code>est_hours</code></td><td>human (Eric)</td><td>at <b>creation</b></td><td>how long it would take <i>you</i> to build it by hand</td></tr>
+  <tr><td><code>actual_hours</code></td><td>the AI</td><td>when <b>worked</b></td><td>real wall-clock time the AI actually spent</td></tr>
+</table>
+<p class="muted"><code>actual_hours</code> is deliberately left empty at creation so the human-estimate vs actual-AI-time comparison stays meaningful.</p>
+</div>
+
+<div class="grp">
+<h2>2. Creating a project (<code>#project-creation</code>)</h2>
+<h3>2.1 What you type</h3>
+<p>Reference the file, name the site + area, and list plain-language bullets:</p>
+<pre>#project-creation Create a project for Denick — Research Tab enhancements:
+- add CSV export to the research table
+- save searches so I can re-run them
+- the keyword save button seems broken</pre>
+<p><b>Variations:</b> add <code>plan only</code> to review without building; combine both files (<code>#project-creation #work-tasks … Then work Phase 1 once I approve.</code>) to build then work immediately.</p>
+
+<h3>2.2 What the AI does</h3>
+<ol>
+  <li><b>Reviews the existing code</b> for the named area.</li>
+  <li><b>Tags every task</b> with a source pill: 🔴 <b>System Issue</b> (a bug the AI found, not requested) · 🟢 <b>Your Ask</b> (straight from your bullets) · 🔵 <b>Recommendation</b> (an add-on the AI proposes).</li>
+  <li><b>Organizes tasks into phases</b> (phase order = work order).</li>
+  <li><b>Sets <code>est_hours</code></b> (human time) and writes a numbered plan per task.</li>
+  <li><b>Presents an approval plan and asks questions — then stops.</b></li>
+</ol>
+
+<h3>2.3 The approval gate (required)</h3>
+<p>Nothing is built until you approve. The AI shows a plan like this:</p>
+<pre>PROJECT: Denick Research Tab Enhancements 06252026   (Site: Denick / id 3)
+
+── Phase 1: Foundation ──────────────────────────────
+🔴 Fix broken SEO keyword save endpoint        [Critical · S]
+🟢 Add CSV export to research table            [High · M]
+🔵 Add caching layer for keyword lookups       [Medium · M]
+
+── Phase 2: Core Features ───────────────────────────
+🟢 Build saved-searches panel                  [High · L]
+🔵 Add bulk tag editor                         [Medium · M]
+
+Totals: 5 tasks · 🔴1 🟢2 🔵2 · est ~34h human / ~17h AI · project size: M</pre>
+<p>Expect the AI to ask about anything ambiguous (priority, phase placement, whether to keep a 🔵 recommendation, scope boundaries, which site). Answer those, then give explicit approval. Only then does the AI generate and run the creation script against the API.</p>
+
+<h3>2.4 After approval</h3>
+<p>The AI runs a Node script that calls <code>POST /pt/projects</code> once, then <code>POST /pt/tasks</code> for each task. Server-side the project's shirt size is recalculated as tasks are added. You verify the result in the Project Tracker dashboard.</p>
+
+<h3>2.5 Reference data</h3>
+<table>
+  <tr><th style="width:18%">Site IDs</th><td>1 CardSparky · 2 CaseCipher · 3 Denick · 4 SoccerBeacon · 5 CardVaultIndex · 6 Dark History America</td></tr>
+  <tr><th>Priority</th><td>Critical (blocking/security/data-loss) · High (important soon) · Medium (quality/polish) · Low (nice-to-have)</td></tr>
+  <tr><th>Shirt size</th><td>XS 1–2h · S 2–4h · M 4–8h · L 8–16h · XL 16+h</td></tr>
+  <tr><th>Phases</th><td>1 Foundation/blocking · 2 Core features · 3 Advanced/enhancements · 4 Testing/optimization/polish. Each phase independently deliverable; critical/blocking → Phase 1; testing last.</td></tr>
+  <tr><th>Naming</th><td>project <code>{Site} {Feature Area} {MMDDYYYY}</code>; script <code>create-{site}-{feature}-{date}.js</code>; task titles action-oriented.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>3. Working tasks (<code>#work-tasks</code>)</h2>
+<h3>3.1 What you type</h3>
+<pre>#work-tasks work tasks 1887 to 1891
+#work-tasks do tasks 1902, 1905, and 1910
+#work-tasks resume project 67 — continue where the last session stopped</pre>
+
+<h3>3.2 What the AI does per task</h3>
+<ol>
+  <li><b>Queries</b> the task details from <code>tex7275_ProjectTracker</code>.</li>
+  <li><b>Confirms the batch</b> in execution order (phase, then id), showing current status. Already-<code>Done</code> tasks are skipped; already-<code>In Progress</code> ones are flagged.</li>
+  <li><b>Marks <code>In Progress</code> and starts a timer</b> <i>before</i> writing any code — this status is the cross-session breadcrumb.</li>
+  <li><b>Reads the relevant code</b>, then <b>implements</b> following the task's <code>plan</code>.</li>
+  <li><b>Validates</b> (<code>node scripts/validate-syntax.js</code>, <code>node scripts/validate-frontend.js</code>).</li>
+  <li><b>Tests</b> against live data / quick scripts.</li>
+  <li><b>Marks <code>Done</code> and writes <code>actual_hours</code></b> via <code>PUT /pt/tasks/:id/progress</code> — one task finished before the next starts.</li>
+  <li><b>Reports one line per task</b>, then a final summary.</li>
+</ol>
+
+<h3>3.3 Progress you'll see</h3>
+<pre>[2/5] ✅ #1888 Add CSV export to research table — done (0.3h actual vs 4h est)
+[3/5] 🔧 #1889 Build saved-searches panel — in progress</pre>
+<pre>Batch complete: tasks 1887–1891
+✅ Done: 1887, 1888, 1890, 1891
+⏸️ Blocked: 1889 (waiting on: missing API field `saved_at`)
+Actual time: 1.4h AI total (vs 22h human est)
+Validation: syntax ✓  frontend ✓</pre>
+
+<h3>3.4 Stop-on-failure</h3>
+<p>If a task is blocked, ambiguous, or validation keeps failing after a genuine fix attempt, the AI leaves it <code>In Progress</code>, stops the batch, and reports what's blocking. It will not mark it <code>Done</code> or silently skip ahead.</p>
+
+<h3>3.5 Resuming across sessions</h3>
+<p>Because status is updated per task, any later session resumes from the first <code>In Progress</code> task (re-checking that task's code first, since a prior session may have partially finished it), then continues through remaining <code>Backlog</code> tasks in order. Nothing already <code>Done</code> is re-implemented. No chat memory needed — status is the breadcrumb.</p>
+
+<h3>3.6 Timing rules</h3>
+<ul>
+  <li><code>est_hours</code> is <b>never</b> touched here.</li>
+  <li><code>actual_hours</code> = real wall-clock from <code>In Progress</code> → <code>Done</code>, in decimal hours (15 min = 0.25, 6 min = 0.1), rounded to 2 decimals, floored at 0.05.</li>
+  <li>The <code>/pt/tasks/:id/progress</code> endpoint only updates status / <code>actual_hours</code> / <code>done</code> — it never clobbers other fields.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>4. Codebase conventions (implementation phase)</h2>
+<p><b>Backend (Express + MySQL):</b> routes in <code>/routes/</code> export a default function receiving <code>pools</code>; access DBs via <code>pools['tex7275_Auth']</code> / <code>pools['tex7275_ProjectTracker']</code>; use helpers <code>vStr/vInt/vFloat/vEnum</code>, <code>requireAuth</code>, <code>sendError</code>; log with <code>logActivity</code>; migrations use <code>CREATE TABLE IF NOT EXISTS</code> + <code>ALTER TABLE … ADD COLUMN</code>.catch(() =&gt; {}); register routes in <code>server.js</code> with <code>app.use('/api', routeFn(pools))</code>.</p>
+<p><b>Frontend (React 19 + Vite):</b> pages in <code>src/pages/</code> by feature; <code>authFetch()</code> from <code>AuthContext</code>; <code>useSite()</code> for active site; <code>API_BASE</code> from <code>config/api</code>; inline styles using CSS variables; reuse existing classes (<code>opp-section</code>, <code>opp-table</code>, <code>sub-tab</code>, <code>badge</code>, <code>home-card</code>, <code>kpi-card</code>) — no CSS frameworks.</p>
+</div>
+
+<div class="grp">
+<h2>5. Common pitfalls</h2>
+<ul>
+  <li><b>Encoding:</b> no Unicode arrows (→) or special chars in data written to the DB — use ASCII.</li>
+  <li><b>Cache:</b> the global <code>cacheMiddleware</code> caches GET responses for 60s; writes invalidate matching paths.</li>
+  <li><b>Site ID:</b> always pass <code>site_id</code> in queries.</li>
+  <li><b>Pool names:</b> use the full DB name as the key (<code>pools['tex7275_Auth']</code>).</li>
+  <li><b>ENUM mismatches:</b> confirm DB column ENUMs match what the code sends; <code>vEnum</code> returns null (→ the <code>??</code> fallback) if the value isn't in the list.</li>
+  <li><b>Tokens:</b> sign a short-lived admin JWT from <code>JWT_SECRET</code> at runtime — never hardcode one.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>6. Two checklists</h2>
+<p><b>Before creating (<code>#project-creation</code>):</b> approval plan shown with phases + pills + totals · all questions answered + explicit approval · project name has date + site · every task has all required fields · <code>actual_hours</code> NOT set · phases logical + sequential · critical work in Phase 1 · plans have ≥5 numbered steps · assignee + model set · correct site_id · script uses the API + runtime token · API server up.</p>
+<p><b>Before/while working (<code>#work-tasks</code>):</b> API server up · batch confirmed in order · mark <code>In Progress</code> + timer before coding · follow the <code>plan</code> · validate + test · mark <code>Done</code> + write <code>actual_hours</code> one task at a time · report each line + final summary · stop-on-failure respected.</p>
+</div>
+
+<p class="foot">See also PROJECT_TRACKER_QRG for the one-page cheat sheet. Generated from the <code>#project-creation</code> and <code>#work-tasks</code> steering files.</p>
+
+</body>
+</html>

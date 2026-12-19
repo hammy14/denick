@@ -33,6 +33,7 @@ const ALL_NAV_GROUPS = [
     { key: 'tips', path: '/content/tips', label: 'Tips', icon: '💡' },
     { key: 'news', path: '/content/news', label: 'Hobby News', icon: '📰' },
     { key: 'affiliates', path: '/content/affiliates', label: 'Affiliates', icon: '🔗' },
+    { key: 'articles', path: '/content/articles', label: 'Articles', icon: '📝' },
   ]},
   { label: 'SOCIAL MEDIA', cap: 'social', items: [
     { key: 'social-accounts', path: '/social/accounts', label: 'Accounts', icon: '📱' },

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authFetch } from '../context/AuthContext'
 import { API_BASE } from '../config/api'
@@ -58,6 +58,59 @@ const getProgressColor = (pct) => {
   if (pct < 25) return '#ef4444'
   if (pct < 75) return '#f97316'
   return '#10b981'
+}
+
+// Dropdown menu that groups related dashboard actions behind a single trigger.
+// items: [{ icon, label, onClick }]
+function ActionMenu({ icon, label, items }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handleClick = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false)
+    }
+    const handleKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', handleClick)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [open])
+
+  return (
+    <div className="dash-menu" ref={ref}>
+      <button
+        type="button"
+        className="dash-btn dash-btn--secondary"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(o => !o)}
+      >
+        <span>{icon}</span>
+        <span>{label}</span>
+        <span className="dash-btn__caret">▼</span>
+      </button>
+      {open && (
+        <div className="dash-menu__panel" role="menu">
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              className="dash-menu__item"
+              onClick={() => { setOpen(false); item.onClick() }}
+            >
+              <span className="dash-menu__item-icon">{item.icon}</span>
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function DashboardPage() {
@@ -212,99 +265,57 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {/* Quick Actions */}
-      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--sp-4)', flexWrap: 'wrap' }}>
-        <button onClick={() => navigate('/projects')} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: 'var(--blue)', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
+      {/* Quick Actions: a few primary create actions, everything else grouped into menus */}
+      <div className="dash-actions">
+        <button className="dash-btn dash-btn--primary" style={{ background: 'var(--blue)' }} onClick={() => navigate('/projects')}>
           📁 New Project
         </button>
-        <button onClick={() => setIsModalOpen(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: 'var(--green)', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          ✅ New Task (⌘K)
+        <button className="dash-btn dash-btn--primary" style={{ background: 'var(--green)' }} onClick={() => setIsModalOpen(true)}>
+          ✅ New Task <span style={{ opacity: 0.75, fontWeight: 500 }}>⌘K</span>
         </button>
-        <button onClick={() => navigate('/social/posts')} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: 'var(--purple)', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
+        <button className="dash-btn dash-btn--primary" style={{ background: 'var(--purple)' }} onClick={() => navigate('/social/posts')}>
           ✍️ New Post
         </button>
-        <button onClick={() => navigate('/content/announcements')} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: 'var(--orange)', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
+        <button className="dash-btn dash-btn--primary" style={{ background: 'var(--orange)' }} onClick={() => navigate('/content/announcements')}>
           📢 New Announcement
         </button>
-        {/* PHASE 5: Task Templates & Bulk Operations */}
-        <button onClick={() => setShowTemplateCreator(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📋 Create Template
-        </button>
-        <button onClick={() => navigate('/seo/research')} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#0d9488', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🎯 SEO Research
-        </button>
-        <button onClick={() => setShowTemplateLibrary(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#06b6d4', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📚 Template Library
-        </button>
-        <button onClick={() => setShowBulkOperations(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#f59e0b', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          ⚙️ Bulk Operations
-        </button>
-        <button onClick={() => setShowBatchStatusUpdater(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#ec4899', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📊 Batch Update
-        </button>
-        {/* PHASE 6: Task Dependencies & Relationships */}
-        <button onClick={() => setShowDependencyLinker(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#6366f1', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🔗 Link Dependencies
-        </button>
-        <button onClick={() => setShowDependencyVisualization(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#14b8a6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📊 View Dependencies
-        </button>
-        {/* PHASE 7: Task Automation & Workflows */}
-        <button onClick={() => setShowAutomationRules(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#a855f7', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          ⚙️ Automation Rules
-        </button>
-        <button onClick={() => setShowTaskScheduling(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#f59e0b', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📅 Task Scheduling
-        </button>
-        <button onClick={() => setShowRecurringTasks(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#06b6d4', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🔄 Recurring Tasks
-        </button>
-        <button onClick={() => setShowTaskNotifications(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#ec4899', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🔔 Notifications
-        </button>
-        {/* TASKS 725-728: Extended Features */}
-        <button onClick={() => setShowDashboardCustomization(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🎨 Customize Dashboard
-        </button>
-        <button onClick={() => setShowRealtimeCollaboration(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#06b6d4', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🤝 Collaboration
-        </button>
-        <button onClick={() => setShowAdvancedSearchFilters(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#f59e0b', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🔍 Advanced Search
-        </button>
-        <button onClick={() => setShowMobileAppSupport(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#10b981', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📱 Mobile Support
-        </button>
-        {/* TASKS 721-724, 730: Testing, Documentation, Video Guide, Export Reports */}
-        <button onClick={() => setShowDashboardTests(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#ef4444', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🧪 Run Tests
-        </button>
-        <button onClick={() => setShowDashboardDocumentation(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#3b82f6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📚 Documentation
-        </button>
-        <button onClick={() => setShowDashboardVideoGuide(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🎥 Video Guide
-        </button>
-        <button onClick={() => setShowExportReports(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#10b981', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📥 Export Reports
-        </button>
-        {/* TASKS 729, 731, 732: Custom Reports, Team Analytics, Forecasting */}
-        <button onClick={() => setShowCustomReportBuilder(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📊 Custom Reports
-        </button>
-        <button onClick={() => setShowTeamPerformanceAnalytics(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#06b6d4', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          👥 Team Analytics
-        </button>
-        <button onClick={() => setShowProjectForecasting(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#f59e0b', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          🔮 Forecasting
-        </button>
-        {/* TASKS 642, 662, 663, 664: Time Tracking, LAN QR Code */}
-        <button onClick={() => setShowTaskTimeTracking(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#8b5cf6', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          ⏱️ Time Tracking
-        </button>
-        <button onClick={() => setShowLANQRCodeManager(true)} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#06b6d4', color: 'white', border: 'none', borderRadius: 6, fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer' }}>
-          📱 LAN QR Code
-        </button>
+
+        <span className="dash-actions__sep" />
+
+        <ActionMenu icon="📋" label="Task Templates" items={[
+          { icon: '📋', label: 'Create Task Template', onClick: () => setShowTemplateCreator(true) },
+          { icon: '📚', label: 'Task Template Library', onClick: () => setShowTemplateLibrary(true) },
+        ]} />
+        <ActionMenu icon="🗂️" label="Tasks" items={[
+          { icon: '⚙️', label: 'Bulk Operations', onClick: () => setShowBulkOperations(true) },
+          { icon: '📊', label: 'Batch Update', onClick: () => setShowBatchStatusUpdater(true) },
+          { icon: '🔗', label: 'Link Dependencies', onClick: () => setShowDependencyLinker(true) },
+          { icon: '🕸️', label: 'View Dependencies', onClick: () => setShowDependencyVisualization(true) },
+        ]} />
+        <ActionMenu icon="⚡" label="Automation" items={[
+          { icon: '⚙️', label: 'Automation Rules', onClick: () => setShowAutomationRules(true) },
+          { icon: '📅', label: 'Task Scheduling', onClick: () => setShowTaskScheduling(true) },
+          { icon: '🔄', label: 'Recurring Tasks', onClick: () => setShowRecurringTasks(true) },
+          { icon: '🔔', label: 'Notifications', onClick: () => setShowTaskNotifications(true) },
+        ]} />
+        <ActionMenu icon="📈" label="Reports" items={[
+          { icon: '📥', label: 'Export Reports', onClick: () => setShowExportReports(true) },
+          { icon: '📊', label: 'Custom Reports', onClick: () => setShowCustomReportBuilder(true) },
+          { icon: '👥', label: 'Team Analytics', onClick: () => setShowTeamPerformanceAnalytics(true) },
+          { icon: '🔮', label: 'Forecasting', onClick: () => setShowProjectForecasting(true) },
+          { icon: '⏱️', label: 'Time Tracking', onClick: () => setShowTaskTimeTracking(true) },
+        ]} />
+        <ActionMenu icon="🛠️" label="Tools" items={[
+          { icon: '🎯', label: 'SEO Research', onClick: () => navigate('/seo/research') },
+          { icon: '🎨', label: 'Customize Dashboard', onClick: () => setShowDashboardCustomization(true) },
+          { icon: '🤝', label: 'Collaboration', onClick: () => setShowRealtimeCollaboration(true) },
+          { icon: '🔍', label: 'Advanced Search', onClick: () => setShowAdvancedSearchFilters(true) },
+          { icon: '📱', label: 'Mobile Support', onClick: () => setShowMobileAppSupport(true) },
+          { icon: '📲', label: 'LAN QR Code', onClick: () => setShowLANQRCodeManager(true) },
+          { icon: '📚', label: 'Documentation', onClick: () => setShowDashboardDocumentation(true) },
+          { icon: '🎥', label: 'Video Guide', onClick: () => setShowDashboardVideoGuide(true) },
+          { icon: '🧪', label: 'Run Tests', onClick: () => setShowDashboardTests(true) },
+        ]} />
       </div>
 
       {/* PHASE 3 TASK 1: Quick Task Modal */}

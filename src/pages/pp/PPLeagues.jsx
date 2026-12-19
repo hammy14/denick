@@ -41,6 +41,16 @@ export default function PPLeagues() {
     </div>
   )
 
+  // Group leagues by country
+  const groupedLeagues = leagues.reduce((acc, league) => {
+    const country = league.country || 'Unknown'
+    if (!acc[country]) acc[country] = []
+    acc[country].push(league)
+    return acc
+  }, {})
+
+  const sortedCountries = Object.keys(groupedLeagues).sort()
+
   return (
     <div className="opp-section">
       <div className="opp-header">
@@ -48,22 +58,30 @@ export default function PPLeagues() {
         <button className="btn-save" onClick={() => setEditing({ ...EMPTY })}>+ Add League</button>
       </div>
 
-      <table className="opp-table">
-        <thead><tr><th>Name</th><th>Country</th><th>Founded</th><th></th></tr></thead>
-        <tbody>
-          {leagues.map(l => (
-            <tr key={l.id}>
-              <td><strong>{l.name}</strong></td>
-              <td>{l.country}</td>
-              <td>{l.founded_year || '—'}</td>
-              <td>
-                <button className="row-hover-btn" onClick={() => setEditing({ ...l })}>Edit</button>
-                <button className="row-hover-btn" style={{ color: 'var(--red)' }} onClick={() => setConfirmDelete(l.id)}>Delete</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {sortedCountries.map(country => (
+        <div key={country} className="opp-group">
+          <div className="opp-group-header">
+            <h4>{country}</h4>
+            <span className="opp-group-count">{groupedLeagues[country].length} league{groupedLeagues[country].length !== 1 ? 's' : ''}</span>
+          </div>
+          <table className="opp-table">
+            <thead><tr><th>Name</th><th>Founded</th><th>Description</th><th></th></tr></thead>
+            <tbody>
+              {groupedLeagues[country].map(l => (
+                <tr key={l.id}>
+                  <td><strong>{l.name}</strong></td>
+                  <td>{l.founded_year || '—'}</td>
+                  <td className="opp-description">{l.description || '—'}</td>
+                  <td>
+                    <button className="row-hover-btn" onClick={() => setEditing({ ...l })}>Edit</button>
+                    <button className="row-hover-btn" style={{ color: 'var(--red)' }} onClick={() => setConfirmDelete(l.id)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
 
       {editing && (
         <div className="panel-overlay">

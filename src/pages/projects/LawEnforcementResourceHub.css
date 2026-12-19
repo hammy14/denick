@@ -1,0 +1,546 @@
+/**
+ * Law Enforcement Resource Hub Styling
+ */
+
+.resource-hub {
+  padding: 20px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  min-height: 100vh;
+}
+
+.resource-hub .header {
+  margin-bottom: 30px;
+  text-align: center;
+}
+
+.resource-hub .header h1 {
+  font-size: 2.5rem;
+  color: #2c3e50;
+  margin: 0 0 10px 0;
+  font-weight: 700;
+}
+
+.resource-hub .header p {
+  font-size: 1.1rem;
+  color: #555;
+  margin: 0;
+}
+
+/* Error Message */
+.resource-hub .error-message {
+  background-color: #f8d7da;
+  border: 1px solid #f5c6cb;
+  color: #721c24;
+  padding: 12px 20px;
+  border-radius: 4px;
+  margin-bottom: 20px;
+  font-size: 0.95rem;
+}
+
+/* Statistics Bar */
+.resource-hub .statistics-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 15px;
+  margin-bottom: 25px;
+  background: white;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.resource-hub .stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.resource-hub .stat-label {
+  font-size: 0.85rem;
+  color: #666;
+  font-weight: 600;
+  margin-bottom: 5px;
+}
+
+.resource-hub .stat-value {
+  font-size: 2rem;
+  color: #3498db;
+  font-weight: 700;
+}
+
+/* Tabs */
+.resource-hub .tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  background: white;
+  padding: 10px;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.resource-hub .tab-button {
+  padding: 10px 20px;
+  border: 2px solid #ddd;
+  background: white;
+  color: #333;
+  cursor: pointer;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  font-weight: 500;
+  transition: all 0.3s ease;
+}
+
+.resource-hub .tab-button:hover {
+  border-color: #3498db;
+  color: #3498db;
+}
+
+.resource-hub .tab-button.active {
+  background: #3498db;
+  color: white;
+  border-color: #3498db;
+}
+
+/* Tab Container */
+.resource-hub .tab-container {
+  background: white;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.resource-hub .tab-content {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Library Header */
+.resource-hub .library-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 2px solid #ecf0f1;
+}
+
+.resource-hub .library-header h3 {
+  margin: 0;
+  color: #2c3e50;
+  font-size: 1.5rem;
+}
+
+/* Add Resource Form */
+.resource-hub .add-resource-form {
+  background: #f8f9fa;
+  padding: 20px;
+  border-radius: 6px;
+  border-left: 4px solid #3498db;
+  margin-bottom: 25px;
+}
+
+.resource-hub .add-resource-form h4 {
+  margin-top: 0;
+  color: #2c3e50;
+}
+
+.resource-hub .form-group {
+  margin-bottom: 15px;
+}
+
+.resource-hub .form-group label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: #2c3e50;
+  font-size: 0.9rem;
+}
+
+.resource-hub .form-group input,
+.resource-hub .form-group textarea,
+.resource-hub .form-group select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  font-family: inherit;
+  transition: border-color 0.3s ease;
+}
+
+.resource-hub .form-group input:focus,
+.resource-hub .form-group textarea:focus,
+.resource-hub .form-group select:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+}
+
+.resource-hub .form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+
+.resource-hub .btn-save {
+  padding: 10px 20px;
+  background: #27ae60;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: all 0.3s ease;
+}
+
+.resource-hub .btn-save:hover {
+  background: #229954;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Filter Section */
+.resource-hub .filter-section {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 15px;
+  margin-bottom: 25px;
+  padding: 15px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  border-left: 4px solid #3498db;
+}
+
+.resource-hub .filter-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.resource-hub .filter-group label {
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: #2c3e50;
+  font-size: 0.9rem;
+}
+
+.resource-hub .filter-group select {
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  transition: border-color 0.3s ease;
+}
+
+.resource-hub .filter-group select:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+}
+
+.resource-hub .filter-section button {
+  padding: 10px 20px;
+  background: #3498db;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: all 0.3s ease;
+  align-self: flex-end;
+}
+
+.resource-hub .filter-section button:hover {
+  background: #2980b9;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.resource-hub .btn-primary {
+  padding: 10px 20px;
+  background: #3498db;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: all 0.3s ease;
+}
+
+.resource-hub .btn-primary:hover {
+  background: #2980b9;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+.resource-hub .btn-secondary {
+  padding: 10px 20px;
+  background: #95a5a6;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: all 0.3s ease;
+}
+
+.resource-hub .btn-secondary:hover {
+  background: #7f8c8d;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Search Section */
+.resource-hub .search-section {
+  margin-bottom: 25px;
+}
+
+.resource-hub .search-section h3 {
+  color: #2c3e50;
+  margin-bottom: 15px;
+}
+
+.resource-hub .search-bar {
+  display: flex;
+  gap: 10px;
+}
+
+.resource-hub .search-bar input {
+  flex: 1;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 0.95rem;
+  transition: border-color 0.3s ease;
+}
+
+.resource-hub .search-bar input:focus {
+  outline: none;
+  border-color: #3498db;
+  box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.1);
+}
+
+/* Resources Grid */
+.resource-hub .resources-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.resource-hub .resource-card {
+  background: white;
+  border: 1px solid #ecf0f1;
+  border-radius: 8px;
+  padding: 20px;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.resource-hub .resource-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 8px 12px rgba(0, 0, 0, 0.15);
+  border-color: #3498db;
+}
+
+.resource-hub .resource-card.recommended {
+  border-left: 4px solid #f39c12;
+  background: linear-gradient(135deg, #fff9e6 0%, #ffffff 100%);
+}
+
+.resource-hub .resource-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  gap: 10px;
+}
+
+.resource-hub .resource-header h4 {
+  margin: 0;
+  color: #2c3e50;
+  font-size: 1.1rem;
+  flex: 1;
+}
+
+.resource-hub .badge {
+  display: inline-block;
+  padding: 4px 12px;
+  background: #3498db;
+  color: white;
+  border-radius: 20px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.resource-hub .badge.training {
+  background: #27ae60;
+}
+
+.resource-hub .badge.practice {
+  background: #e74c3c;
+}
+
+.resource-hub .resource-category {
+  color: #7f8c8d;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 5px 0;
+}
+
+.resource-hub .resource-description {
+  color: #555;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  margin: 10px 0;
+}
+
+.resource-hub .resource-link {
+  display: inline-block;
+  color: #3498db;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-top: 10px;
+  transition: color 0.3s ease;
+}
+
+.resource-hub .resource-link:hover {
+  color: #2980b9;
+}
+
+.resource-hub .resource-date {
+  color: #95a5a6;
+  font-size: 0.8rem;
+  margin-top: 10px;
+}
+
+.resource-hub .recommendation-reason {
+  color: #f39c12;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin: 10px 0;
+}
+
+.resource-hub .score-bar {
+  width: 100%;
+  height: 6px;
+  background: #ecf0f1;
+  border-radius: 3px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.resource-hub .score-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3498db, #2980b9);
+  transition: width 0.3s ease;
+}
+
+/* Empty State */
+.resource-hub .empty-state {
+  text-align: center;
+  padding: 40px 20px;
+  color: #7f8c8d;
+}
+
+.resource-hub .empty-state p {
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+/* Loading */
+.resource-hub .loading {
+  text-align: center;
+  padding: 40px 20px;
+  color: #3498db;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .resource-hub {
+    padding: 15px;
+  }
+
+  .resource-hub .header h1 {
+    font-size: 1.8rem;
+  }
+
+  .resource-hub .tabs {
+    flex-direction: column;
+  }
+
+  .resource-hub .tab-button {
+    width: 100%;
+  }
+
+  .resource-hub .filter-section {
+    grid-template-columns: 1fr;
+  }
+
+  .resource-hub .filter-section button {
+    align-self: stretch;
+  }
+
+  .resource-hub .resources-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .resource-hub .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .resource-hub .search-bar {
+    flex-direction: column;
+  }
+
+  .resource-hub .search-bar button {
+    width: 100%;
+  }
+
+  .resource-hub .statistics-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .resource-hub .header h1 {
+    font-size: 1.4rem;
+  }
+
+  .resource-hub .header p {
+    font-size: 0.9rem;
+  }
+
+  .resource-hub .resource-card {
+    padding: 15px;
+  }
+
+  .resource-hub .resource-header h4 {
+    font-size: 0.95rem;
+  }
+
+  .resource-hub .badge {
+    font-size: 0.7rem;
+    padding: 3px 8px;
+  }
+}

@@ -1,0 +1,467 @@
+/* Gamification Badges Component Styles */
+
+.gamification-container {
+  background: white;
+  border-radius: var(--radius, 8px);
+  padding: 2rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+/* Header */
+.gamification-header {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 2rem;
+  margin-bottom: 2rem;
+  padding-bottom: 2rem;
+  border-bottom: 2px solid #f0f0f0;
+}
+
+.level-display {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.level-badge {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.level-number {
+  font-size: 2rem;
+  font-weight: 700;
+  color: white;
+}
+
+.level-info h3 {
+  margin: 0;
+  color: #1e293b;
+  font-size: 1.25rem;
+}
+
+.level-title {
+  margin: 0.25rem 0 0 0;
+  color: #64748b;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Points Display */
+.points-display {
+  text-align: center;
+  padding: 1rem;
+  background: #f8fafc;
+  border-radius: 8px;
+}
+
+.points-value {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: #3b82f6;
+}
+
+.points-label {
+  color: #64748b;
+  font-size: 0.9rem;
+  margin-top: 0.5rem;
+}
+
+/* Progress to Next Level */
+.progress-to-next {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.progress-label {
+  font-size: 0.9rem;
+  color: #64748b;
+  margin-bottom: 0.5rem;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 12px;
+  background: #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #059669);
+  transition: width 0.3s ease;
+}
+
+.progress-text {
+  font-size: 0.85rem;
+  color: #64748b;
+  text-align: right;
+}
+
+/* Tabs */
+.gamification-tabs {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  border-bottom: 2px solid #f0f0f0;
+}
+
+.tab-button {
+  padding: 0.75rem 1.5rem;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: #64748b;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 0.95rem;
+}
+
+.tab-button:hover {
+  color: #3b82f6;
+}
+
+.tab-button.active {
+  color: #3b82f6;
+  border-bottom-color: #3b82f6;
+}
+
+/* Tab Content */
+.tab-content {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Badges Section */
+.badges-section {
+  margin-bottom: 3rem;
+}
+
+.section-title {
+  font-size: 1.25rem;
+  color: #1e293b;
+  margin: 0 0 1.5rem 0;
+}
+
+.badges-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1.5rem;
+}
+
+.badge-card {
+  background: white;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1.5rem;
+  text-align: center;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.badge-card.unlocked {
+  border-color: #10b981;
+  background: #f0fdf4;
+}
+
+.badge-card.unlocked:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 12px 24px rgba(16, 185, 129, 0.2);
+}
+
+.badge-card.locked {
+  opacity: 0.6;
+  border-color: #cbd5e1;
+}
+
+.badge-icon {
+  font-size: 3rem;
+  margin-bottom: 0.75rem;
+  display: block;
+}
+
+.badge-icon.locked-icon {
+  font-size: 2rem;
+}
+
+.badge-card h4 {
+  margin: 0.75rem 0 0.5rem 0;
+  color: #1e293b;
+  font-size: 1rem;
+}
+
+.badge-description {
+  margin: 0.5rem 0 1rem 0;
+  color: #64748b;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.badge-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+}
+
+.badge-points {
+  background: #3b82f6;
+  color: white;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+.badge-rarity {
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+}
+
+.badge-rarity.common {
+  background: #e0e7ff;
+  color: #4f46e5;
+}
+
+.badge-rarity.uncommon {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.badge-rarity.rare {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.badge-rarity.epic {
+  background: #e9d5ff;
+  color: #6b21a8;
+}
+
+.badge-rarity.legendary {
+  background: #fecaca;
+  color: #991b1b;
+}
+
+/* Achievements List */
+.achievements-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.achievement-item {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  background: #f8fafc;
+  border-radius: 8px;
+  border-left: 4px solid #3b82f6;
+  transition: all 0.2s ease;
+}
+
+.achievement-item:hover {
+  background: #f0f9ff;
+  transform: translateX(4px);
+}
+
+.achievement-icon {
+  font-size: 2rem;
+  flex-shrink: 0;
+}
+
+.achievement-info {
+  flex: 1;
+}
+
+.achievement-info h4 {
+  margin: 0 0 0.25rem 0;
+  color: #1e293b;
+}
+
+.achievement-info p {
+  margin: 0 0 0.5rem 0;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.achievement-date {
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+.achievement-points {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #3b82f6;
+  flex-shrink: 0;
+}
+
+/* Leaderboard */
+.leaderboard {
+  background: #f8fafc;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.leaderboard-header {
+  display: grid;
+  grid-template-columns: 60px 1fr 80px 100px;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  background: #e2e8f0;
+  font-weight: 600;
+  color: #1e293b;
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.leaderboard-list {
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.leaderboard-entry {
+  display: grid;
+  grid-template-columns: 60px 1fr 80px 100px;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  align-items: center;
+  transition: all 0.2s ease;
+}
+
+.leaderboard-entry:hover {
+  background: white;
+}
+
+.leaderboard-entry.current-user {
+  background: #f0f9ff;
+  border-left: 4px solid #3b82f6;
+  font-weight: 600;
+}
+
+.leaderboard-entry .rank {
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.leaderboard-entry .name {
+  color: #1e293b;
+}
+
+.leaderboard-entry .level {
+  color: #64748b;
+  text-align: center;
+}
+
+.leaderboard-entry .points {
+  color: #3b82f6;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* Empty State */
+.empty-state {
+  text-align: center;
+  padding: 3rem 2rem;
+  color: #64748b;
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .gamification-header {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+
+  .badges-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .gamification-container {
+    padding: 1.5rem;
+  }
+
+  .gamification-header {
+    gap: 1rem;
+  }
+
+  .level-badge {
+    width: 60px;
+    height: 60px;
+  }
+
+  .level-number {
+    font-size: 1.5rem;
+  }
+
+  .points-value {
+    font-size: 2rem;
+  }
+
+  .badges-grid {
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 1rem;
+  }
+
+  .badge-card {
+    padding: 1rem;
+  }
+
+  .badge-icon {
+    font-size: 2rem;
+  }
+
+  .badge-card h4 {
+    font-size: 0.9rem;
+  }
+
+  .achievement-item {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .leaderboard-header,
+  .leaderboard-entry {
+    grid-template-columns: 40px 1fr 60px 80px;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .gamification-tabs {
+    flex-wrap: wrap;
+  }
+
+  .tab-button {
+    padding: 0.5rem 1rem;
+    font-size: 0.85rem;
+  }
+}

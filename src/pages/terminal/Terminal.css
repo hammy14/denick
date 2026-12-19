@@ -1,0 +1,607 @@
+/* Terminal Operations Styles */
+
+.terminal-container {
+  padding: 2rem;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.terminal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.terminal-header h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.terminal-header-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Health Dashboard */
+.terminal-health {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+}
+
+.terminal-card {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: all 0.2s ease;
+}
+
+.terminal-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  border-color: var(--blue);
+}
+
+.terminal-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  margin-bottom: 1rem;
+}
+
+.terminal-card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.terminal-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.terminal-status-badge.healthy {
+  background: rgba(34, 197, 94, 0.1);
+  color: #22c55e;
+}
+
+.terminal-status-badge.warning {
+  background: rgba(234, 179, 8, 0.1);
+  color: #eab308;
+}
+
+.terminal-status-badge.critical {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+}
+
+.terminal-status-indicator {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  animation: pulse 2s infinite;
+}
+
+.terminal-status-badge.healthy .terminal-status-indicator {
+  background: #22c55e;
+}
+
+.terminal-status-badge.warning .terminal-status-indicator {
+  background: #eab308;
+}
+
+.terminal-status-badge.critical .terminal-status-indicator {
+  background: #ef4444;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.terminal-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.terminal-metric {
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal-metric-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.terminal-metric-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.terminal-metric-unit {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin-left: 0.25rem;
+}
+
+/* Terminal Control */
+.terminal-control {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+  gap: 1.5rem;
+}
+
+.terminal-control-panel {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.terminal-control-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.terminal-control-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.terminal-control-status {
+  font-size: 0.875rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.1);
+  color: #22c55e;
+}
+
+.terminal-control-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.terminal-action-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: white;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.terminal-action-btn:hover {
+  background: var(--gray-50);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.terminal-action-btn.primary {
+  background: var(--blue);
+  color: white;
+  border-color: var(--blue);
+}
+
+.terminal-action-btn.primary:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+.terminal-action-btn.danger {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: #fecaca;
+}
+
+.terminal-action-btn.danger:hover {
+  background: #fecaca;
+  border-color: #dc2626;
+}
+
+.terminal-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Terminal Alerts */
+.terminal-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.terminal-alert-item {
+  background: white;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--blue);
+  border-radius: var(--radius);
+  padding: 1rem;
+  display: flex;
+  gap: 1rem;
+}
+
+.terminal-alert-item.critical {
+  border-left-color: #ef4444;
+  background: #fef2f2;
+}
+
+.terminal-alert-item.warning {
+  border-left-color: #eab308;
+  background: #fffbeb;
+}
+
+.terminal-alert-item.info {
+  border-left-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.terminal-alert-icon {
+  font-size: 1.5rem;
+  flex-shrink: 0;
+}
+
+.terminal-alert-content {
+  flex: 1;
+}
+
+.terminal-alert-title {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 0.25rem 0;
+}
+
+.terminal-alert-message {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin: 0 0 0.5rem 0;
+}
+
+.terminal-alert-time {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Terminal Logs */
+.terminal-logs {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.terminal-logs-filter {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.terminal-logs-filter input,
+.terminal-logs-filter select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.terminal-logs-filter input {
+  flex: 1;
+}
+
+.terminal-log-viewer {
+  background: #1e293b;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+  font-size: 0.85rem;
+  color: #e2e8f0;
+  max-height: 500px;
+  overflow-y: auto;
+  line-height: 1.5;
+}
+
+.terminal-log-line {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.terminal-log-time {
+  color: #94a3b8;
+  flex-shrink: 0;
+  min-width: 150px;
+}
+
+.terminal-log-level {
+  flex-shrink: 0;
+  min-width: 60px;
+  font-weight: 600;
+}
+
+.terminal-log-level.error {
+  color: #ef4444;
+}
+
+.terminal-log-level.warning {
+  color: #eab308;
+}
+
+.terminal-log-level.info {
+  color: #3b82f6;
+}
+
+.terminal-log-message {
+  flex: 1;
+  color: #e2e8f0;
+  word-break: break-word;
+}
+
+/* Terminal Performance */
+.terminal-performance {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+}
+
+.terminal-chart {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.terminal-chart-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 1rem 0;
+}
+
+.terminal-chart-placeholder {
+  height: 200px;
+  background: linear-gradient(135deg, #f0f4f8 0%, #f8fafc 100%);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+/* Terminal Backup */
+.terminal-backup {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.terminal-backup-status {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.terminal-backup-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.terminal-backup-item:last-child {
+  border-bottom: none;
+}
+
+.terminal-backup-info {
+  flex: 1;
+}
+
+.terminal-backup-name {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 0.25rem 0;
+}
+
+.terminal-backup-details {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.terminal-backup-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.terminal-backup-btn {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: white;
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.terminal-backup-btn:hover {
+  background: var(--gray-50);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+/* Terminal Configuration */
+.terminal-config {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.terminal-config-section {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.terminal-config-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0 0 1rem 0;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.terminal-config-group {
+  margin-bottom: 1.5rem;
+}
+
+.terminal-config-group:last-child {
+  margin-bottom: 0;
+}
+
+.terminal-config-label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 0.5rem;
+}
+
+.terminal-config-input {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  background: white;
+}
+
+.terminal-config-input:focus {
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+.terminal-config-help {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.25rem;
+}
+
+.terminal-config-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+/* Loading and Error States */
+.terminal-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+  color: var(--text-muted);
+}
+
+.terminal-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius);
+  padding: 1rem;
+  color: #dc2626;
+  margin-bottom: 1rem;
+}
+
+.terminal-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.terminal-empty-icon {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+  opacity: 0.5;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .terminal-container {
+    padding: 1rem;
+  }
+
+  .terminal-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .terminal-health,
+  .terminal-control,
+  .terminal-performance {
+    grid-template-columns: 1fr;
+  }
+
+  .terminal-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .terminal-logs-filter {
+    flex-direction: column;
+  }
+
+  .terminal-log-viewer {
+    max-height: 300px;
+  }
+}

@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 const API_BASE = process.env.API_BASE || 'http://localhost:3001'
 const API_TOKEN = process.env.API_TOKEN || ''
+const DOCS_PATH = process.env.DOCS_PATH || './docs'
 
 async function api(path, options = {}) {
   const res = await fetch(`${API_BASE}/api${path}`, {
@@ -192,7 +193,7 @@ server.tool('list_documentation', 'List all documentation files', {
   project: z.string().optional().describe('Filter by project: cardsparky, pitch-passport, serial-killers, denick, shared'),
 }, async ({ project }) => {
   try {
-    const indexPath = '/Users/endimac/docs/INDEX.json'
+    const indexPath = DOCS_PATH + '/INDEX.json'
     const fs = await import('fs').then(m => m.promises)
     const content = await fs.readFile(indexPath, 'utf-8')
     const index = JSON.parse(content)
@@ -219,7 +220,7 @@ server.tool('get_documentation', 'Get content of a documentation file', {
 }, async ({ path }) => {
   try {
     const fs = await import('fs').then(m => m.promises)
-    const filePath = `/Users/endimac/docs/${path}`
+    const filePath = `${DOCS_PATH}/${path}`
     const content = await fs.readFile(filePath, 'utf-8')
     return { content: [{ type: 'text', text: content }] }
   } catch (err) {
@@ -235,7 +236,7 @@ server.tool('link_documentation_to_project', 'Link documentation to a project', 
   try {
     // Store in a simple JSON file for now
     const fs = await import('fs').then(m => m.promises)
-    const linksPath = '/Users/endimac/docs/.project-links.json'
+    const linksPath = DOCS_PATH + '/.project-links.json'
     let links = {}
     try {
       const content = await fs.readFile(linksPath, 'utf-8')
@@ -257,7 +258,7 @@ server.tool('get_project_documentation', 'Get all documentation linked to a proj
 }, async ({ project_id }) => {
   try {
     const fs = await import('fs').then(m => m.promises)
-    const linksPath = '/Users/endimac/docs/.project-links.json'
+    const linksPath = DOCS_PATH + '/.project-links.json'
     const content = await fs.readFile(linksPath, 'utf-8')
     const links = JSON.parse(content)
     const projectDocs = links[project_id] || []
@@ -274,7 +275,7 @@ server.tool('get_task_documentation', 'Get all documentation linked to a task', 
 }, async ({ task_id }) => {
   try {
     const fs = await import('fs').then(m => m.promises)
-    const linksPath = '/Users/endimac/docs/.task-links.json'
+    const linksPath = DOCS_PATH + '/.task-links.json'
     let taskDocs = []
     try {
       const content = await fs.readFile(linksPath, 'utf-8')
@@ -296,7 +297,7 @@ server.tool('link_documentation_to_task', 'Link documentation to a task', {
 }, async ({ task_id, doc_path, status }) => {
   try {
     const fs = await import('fs').then(m => m.promises)
-    const linksPath = '/Users/endimac/docs/.task-links.json'
+    const linksPath = DOCS_PATH + '/.task-links.json'
     let links = {}
     try {
       const content = await fs.readFile(linksPath, 'utf-8')
@@ -323,7 +324,7 @@ server.tool('update_documentation_status', 'Update the status of linked document
     const fs = await import('fs').then(m => m.promises)
     
     if (project_id) {
-      const linksPath = '/Users/endimac/docs/.project-links.json'
+      const linksPath = DOCS_PATH + '/.project-links.json'
       const content = await fs.readFile(linksPath, 'utf-8')
       const links = JSON.parse(content)
       if (links[project_id]) {
@@ -334,7 +335,7 @@ server.tool('update_documentation_status', 'Update the status of linked document
     }
     
     if (task_id) {
-      const linksPath = '/Users/endimac/docs/.task-links.json'
+      const linksPath = DOCS_PATH + '/.task-links.json'
       const content = await fs.readFile(linksPath, 'utf-8')
       const links = JSON.parse(content)
       if (links[task_id]) {
@@ -357,7 +358,7 @@ server.tool('search_documentation', 'Search documentation files by name, categor
 }, async ({ query, project, category }) => {
   try {
     const fs = await import('fs').then(m => m.promises)
-    const indexPath = '/Users/endimac/docs/INDEX.json'
+    const indexPath = DOCS_PATH + '/INDEX.json'
     const content = await fs.readFile(indexPath, 'utf-8')
     const index = JSON.parse(content)
     

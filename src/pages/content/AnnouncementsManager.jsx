@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import DOMPurify from 'dompurify'
 import { announcementsApi } from '../../services/contentManagementApi'
+import { useSite } from '../../context/SiteContext'
 import { getAnnouncementStatus, getStatusBadgeStyle, formatDateForInput, validateSchedulingDates, getStatusLabel } from '../../utils/announcementStatus'
 
 const TARGET_AUDIENCES = ['All', 'Admin', 'User', 'Guest', 'Beginner', 'Intermediate', 'Advanced']
@@ -18,6 +19,7 @@ const EMPTY = {
 }
 
 export default function AnnouncementsManager() {
+  const { activeSite } = useSite()
   const [announcements, setAnnouncements] = useState([])
   const [form, setForm] = useState(EMPTY)
   const [editId, setEditId] = useState(null)
@@ -29,18 +31,21 @@ export default function AnnouncementsManager() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [schedulingError, setSchedulingError] = useState(null)
+  const [selectedIds, setSelectedIds] = useState(new Set())
+  const [bulkAction, setBulkAction] = useState(null)
 
   // Load announcements on mount
   useEffect(() => {
     loadAnnouncements()
-  }, [])
+  }, [activeSite])
 
   async function loadAnnouncements() {
     try {
       setLoading(true)
       setError(null)
-      const data = await announcementsApi.getAll()
-      setAnnouncements(data)
+      const siteId = activeSite?.id
+      const data = await announcementsApi.getAll(siteId ? { siteId } : {})
+      setAnnouncements(Array.isArray(data) ? data : [])
     } catch (err) {
       console.error('Failed to load announcements:', err)
       setError('Failed to load announcements. Please try again.')
@@ -65,15 +70,18 @@ export default function AnnouncementsManager() {
       setError(null)
       setSchedulingError(null)
       
+      const siteId = activeSite?.id || 3
       if (editId) {
         await announcementsApi.update(editId, {
           ...form,
+          site_id: siteId,
           updatedBy: 'admin'
         })
         setEditId(null)
       } else {
         await announcementsApi.create({
           ...form,
+          site_id: siteId,
           createdBy: 'admin'
         })
       }
@@ -124,6 +132,72 @@ export default function AnnouncementsManager() {
   function handleCancel() {
     setEditId(null)
     setForm(EMPTY)
+  }
+
+  function toggleSelectAll() {
+    if (selectedIds.size === filteredAnnouncements.length) {
+      setSelectedIds(new Set())
+    } else {
+      setSelectedIds(new Set(filteredAnnouncements.map(a => a.id)))
+    }
+  }
+
+  function toggleSelect(id) {
+    const newSelected = new Set(selectedIds)
+    if (newSelected.has(id)) {
+      newSelected.delete(id)
+    } else {
+      newSelected.add(id)
+    }
+    setSelectedIds(newSelected)
+  }
+
+  async function handleBulkDelete() {
+    if (selectedIds.size === 0) return
+    if (!window.confirm(`Delete ${selectedIds.size} announcement(s)?`)) return
+
+    try {
+      setLoading(true)
+      setError(null)
+      for (const id of selectedIds) {
+        await announcementsApi.delete(id, 'admin')
+      }
+      await loadAnnouncements()
+      setSelectedIds(new Set())
+      setBulkAction(null)
+    } catch (err) {
+      console.error('Failed to bulk delete:', err)
+      setError('Failed to delete announcements. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleBulkArchive() {
+    if (selectedIds.size === 0) return
+    if (!window.confirm(`Archive ${selectedIds.size} announcement(s)?`)) return
+
+    try {
+      setLoading(true)
+      setError(null)
+      for (const id of selectedIds) {
+        const announcement = announcements.find(a => a.id === id)
+        if (announcement) {
+          await announcementsApi.update(id, {
+            status: 'archived',
+            updatedBy: 'admin'
+          })
+        }
+      }
+      await loadAnnouncements()
+      setSelectedIds(new Set())
+      setBulkAction(null)
+    } catch (err) {
+      console.error('Failed to bulk archive:', err)
+      setError('Failed to archive announcements. Please try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   // Filter and search announcements
@@ -479,16 +553,106 @@ export default function AnnouncementsManager() {
       </div>
 
       {sortedAnnouncements.length === 0 && <div className="opp-empty">No announcements found.</div>}
+      
+      {/* Bulk Actions Bar */}
+      {selectedIds.size > 0 && (
+        <div style={{
+          padding: '0.75rem 1.5rem',
+          background: 'rgba(2,113,235,0.1)',
+          borderBottom: '1px solid var(--border)',
+          display: 'flex',
+          gap: '1rem',
+          alignItems: 'center',
+          flexWrap: 'wrap'
+        }}>
+          <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+            {selectedIds.size} selected
+          </span>
+          <button
+            onClick={handleBulkDelete}
+            style={{
+              padding: '0.4rem 0.8rem',
+              background: 'var(--red)',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontSize: '0.85rem',
+              fontWeight: 600
+            }}
+          >
+            🗑️ Delete
+          </button>
+          <button
+            onClick={handleBulkArchive}
+            style={{
+              padding: '0.4rem 0.8rem',
+              background: 'var(--orange)',
+              color: 'white',
+              border: 'none',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontSize: '0.85rem',
+              fontWeight: 600
+            }}
+          >
+            📦 Archive
+          </button>
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            style={{
+              padding: '0.4rem 0.8rem',
+              background: 'var(--card)',
+              color: 'var(--text)',
+              border: '1px solid var(--border)',
+              borderRadius: '4px',
+              cursor: 'pointer',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+              marginLeft: 'auto'
+            }}
+          >
+            Clear Selection
+          </button>
+        </div>
+      )}
+
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', padding: '1.25rem 1.5rem' }}>
+        {/* Select All / Clear All */}
+        {sortedAnnouncements.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', paddingBottom: '0.5rem', borderBottom: '1px solid var(--border)' }}>
+            <input
+              type="checkbox"
+              checked={selectedIds.size === sortedAnnouncements.length && sortedAnnouncements.length > 0}
+              onChange={toggleSelectAll}
+              style={{ cursor: 'pointer', width: '18px', height: '18px' }}
+              title="Select all announcements"
+            />
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 600 }}>
+              {selectedIds.size === sortedAnnouncements.length && sortedAnnouncements.length > 0 ? 'Deselect All' : 'Select All'}
+            </span>
+          </div>
+        )}
         {sortedAnnouncements.map(a => {
           const status = getAnnouncementStatus(a)
           const statusStyle = getStatusBadgeStyle(status)
+          const isSelected = selectedIds.has(a.id)
           return (
             <div key={a.id} className="home-card" style={{ 
               padding: '1rem',
               borderTop: a.isPinned ? '3px solid var(--orange)' : 'none',
-              position: 'relative'
+              position: 'relative',
+              background: isSelected ? 'rgba(2,113,235,0.05)' : undefined,
+              border: isSelected ? '2px solid var(--blue)' : undefined
             }}>
+              <div style={{ position: 'absolute', top: '1rem', left: '1rem' }}>
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => toggleSelect(a.id)}
+                  style={{ cursor: 'pointer', width: '18px', height: '18px' }}
+                />
+              </div>
               {a.isPinned && (
                 <div style={{
                   position: 'absolute',
@@ -507,7 +671,7 @@ export default function AnnouncementsManager() {
                   📌 Pinned
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginLeft: '2rem' }}>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem', flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 600, fontSize: '0.9rem' }}>{a.title}</span>
