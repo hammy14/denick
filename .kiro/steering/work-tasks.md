@@ -28,7 +28,7 @@ Resume later in any session (status is the breadcrumb — no chat memory needed)
 
 You get a per-task line as each finishes (`done — 0.3h actual vs 4h est`) and a summary with total AI time vs your estimate.
 
-> Requires the API server running at `http://localhost:3001` (`npm run dev`).
+> Requires the API server running at `http://localhost:3001` (`npm run dev`). **Run any script from the Denick workspace** (`/Users/endimac/denick`) — the Project Tracker DB creds, `JWT_SECRET`, deps (`jsonwebtoken`, `dotenv`, `mysql2`) and API all live there, so running from another site's workspace won't resolve modules or authenticate.
 
 ---
 
@@ -96,7 +96,10 @@ Use a direct connection for **reading** task details and site-level data. All st
 ```javascript
 import mysql from 'mysql2/promise'
 import dotenv from 'dotenv'
-dotenv.config()
+// Project Tracker (DB + API + JWT_SECRET) live in the Denick backend. Load its
+// .env so this works from ANY site's workspace — a different site's DB creds /
+// JWT_SECRET would fail to reach the tracker.
+dotenv.config({ path: '/Users/endimac/denick/.env' })
 
 const pool = mysql.createPool({
   host: process.env.DB_HOST,
@@ -168,7 +171,10 @@ Status and `actual_hours` are written through the API so validation and the acti
 ```javascript
 import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
-dotenv.config()
+// Project Tracker (DB + API + JWT_SECRET) live in the Denick backend. Load its
+// .env so this works from ANY site's workspace — a different site's DB creds /
+// JWT_SECRET would fail to reach the tracker.
+dotenv.config({ path: '/Users/endimac/denick/.env' })
 
 const API_BASE = process.env.PT_API_BASE || 'http://localhost:3001/api'
 const token = jwt.sign({ id: 1, role: 'admin', name: 'Kiro' }, process.env.JWT_SECRET, { expiresIn: '2h' })

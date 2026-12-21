@@ -5,6 +5,7 @@ import { useTheme } from '../hooks/useTheme'
 import DenickLogo, { DenickIcon } from './DenickLogo'
 import CommandPalette from './CommandPalette'
 import { SiteSwitcherIcon } from './SiteIcon'
+import { ALL_NAV_GROUPS, isGroupVisibleForSite } from '../config/nav'
 
 // Load collapsed sections from localStorage
 function loadCollapsedSections() {
@@ -20,71 +21,6 @@ function loadCollapsedSections() {
 function saveCollapsedSections(sections) {
   localStorage.setItem('denick_collapsed_sections', JSON.stringify(sections))
 }
-
-const ALL_NAV_GROUPS = [
-  { label: 'OVERVIEW', sites: 'all', items: [
-    { key: 'dashboard', path: '/', label: 'Dashboard', icon: '🏠' },
-  ]},
-  { label: 'PROJECTS', sites: 'all', items: [
-    { key: 'projects', path: '/projects', label: 'Project Tracker', icon: '📋' },
-  ]},
-  { label: 'CONTENT', cap: 'content', items: [
-    { key: 'announcements', path: '/content/announcements', label: 'Announcements', icon: '📢' },
-    { key: 'tips', path: '/content/tips', label: 'Tips', icon: '💡' },
-    { key: 'news', path: '/content/news', label: 'Hobby News', icon: '📰' },
-    { key: 'affiliates', path: '/content/affiliates', label: 'Affiliates', icon: '🔗' },
-    { key: 'articles', path: '/content/articles', label: 'Articles', icon: '📝' },
-  ]},
-  { label: 'SOCIAL MEDIA', cap: 'social', items: [
-    { key: 'social-accounts', path: '/social/accounts', label: 'Accounts', icon: '📱' },
-    { key: 'social-posts', path: '/social/posts', label: 'Posts', icon: '✍️' },
-    { key: 'social-calendar', path: '/social/calendar', label: 'Calendar', icon: '📅' },
-    { key: 'social-analytics', path: '/social/analytics', label: 'Analytics', icon: '📊' },
-    { key: 'social-reddit', path: '/social/reddit', label: 'Reddit', icon: '🔗' },
-  ]},
-  { label: 'SOCCER BEACON', cap: 'soccer', items: [
-    { key: 'pp-leagues', path: '/pp/leagues', label: 'Leagues', icon: '🏆' },
-    { key: 'pp-teams', path: '/pp/teams', label: 'Teams', icon: '👕' },
-    { key: 'pp-players', path: '/pp/players', label: 'Players', icon: '🧑' },
-    { key: 'pp-matches', path: '/pp/matches', label: 'Matches', icon: '⚽' },
-    { key: 'pp-articles', path: '/pp/articles', label: 'Articles', icon: '📰' },
-    { key: 'pp-sync', path: '/pp/sync', label: 'API Sync', icon: '📡' },
-  ]},
-  { label: 'SEO', cap: 'seo', items: [
-    { key: 'seo-research', path: '/seo/research', label: 'Research', icon: '🎯' },
-    { key: 'seo-audit', path: '/seo/audit', label: 'Audit', icon: '🔍' },
-  ]},
-  { label: 'ANALYTICS', cap: 'analytics', items: [
-    { key: 'analytics', path: '/analytics', label: 'Content Analytics', icon: '📈' },
-  ]},
-  { label: 'MONITORING', cap: 'monitoring', items: [
-    { key: 'system-metrics', path: '/monitoring/system', label: 'System Metrics', icon: '🖥️' },
-    { key: 'rank-tracking', path: '/monitoring/rank-tracking', label: 'Rank Tracking', icon: '🎯' },
-    { key: 'search-console', path: '/monitoring/search-console', label: 'Search Console', icon: '🔍' },
-    { key: 'user-behavior', path: '/monitoring/user-behavior', label: 'User Behavior', icon: '🔥' },
-  ]},
-  { label: 'TERMINAL OPERATIONS', sites: 'all', items: [
-    { key: 'terminal-health', path: '/terminal/health', label: 'Health Dashboard', icon: '💚' },
-    { key: 'terminal-control', path: '/terminal/control', label: 'Terminal Control', icon: '🎮' },
-    { key: 'terminal-alerts', path: '/terminal/alerts', label: 'Alerts & Notifications', icon: '🔔' },
-    { key: 'terminal-logs', path: '/terminal/logs', label: 'System Logs', icon: '📋' },
-    { key: 'terminal-performance', path: '/terminal/performance', label: 'Performance Metrics', icon: '📊' },
-    { key: 'terminal-backup', path: '/terminal/backup', label: 'Backup Status', icon: '💾' },
-    { key: 'terminal-config', path: '/terminal/config', label: 'Configuration', icon: '⚙️' },
-    { key: 'terminal-runbooks', path: '/terminal/runbooks', label: 'Runbooks', icon: '📖' },
-    { key: 'terminal-database', path: '/terminal/database', label: 'Database Monitor', icon: '🗄️' },
-  ]},
-  { label: 'SITE MANAGEMENT', sites: 'all', items: [
-    { key: 'logo', path: '/manage/logo', label: 'Logo', icon: '🃏' },
-    { key: 'users', path: '/manage/users', label: 'Users', icon: '👥' },
-    { key: 'databases', path: '/manage/databases', label: 'Databases', icon: '🗄️' },
-    { key: 'login-history', path: '/manage/login-history', label: 'Login History', icon: '🔐' },
-    { key: 'permissions', path: '/manage/permissions', label: 'Permissions', icon: '🛡️' },
-    { key: 'sites', path: '/manage/sites', label: 'Sites', icon: '🌐' },
-    { key: 'plan-requests', path: '/manage/plan-requests', label: 'Plan Requests', icon: '⬆️' },
-    { key: 'environment', path: '/manage/environment', label: 'Environment', icon: '⚙️' },
-  ]},
-]
 
 function SiteSwitcher({ sites, activeSite, setActiveSite }) {
   const [open, setOpen] = useState(false)
@@ -139,19 +75,9 @@ export default function DenickLayout({ topbarRight, children }) {
   const { sites, activeSite, setActiveSite } = useSite()
   const { theme, toggleTheme } = useTheme()
 
-  // Filter nav groups by the active site's capabilities. Groups marked
-  // sites:'all' always show. Capability groups show when the site's flag is
-  // enabled; standard modules default on for sites with no capability data,
-  // while the opt-in soccer module stays hidden unless explicitly enabled.
-  const NAV_GROUPS = ALL_NAV_GROUPS.filter(g => {
-    if (g.sites === 'all') return true
-    if (!g.cap) return false
-    const caps = activeSite?.capabilities
-    const on = v => v === true || v === 1
-    if (!caps) return g.cap !== 'soccer'
-    if (g.cap === 'soccer') return on(caps.soccer)
-    return caps[g.cap] === undefined ? true : on(caps[g.cap])
-  })
+  // Filter nav groups by the active site's capabilities (shared logic, so the
+  // Site Tab Matrix page stays in sync with what the sidebar actually shows).
+  const NAV_GROUPS = ALL_NAV_GROUPS.filter(g => isGroupVisibleForSite(g, activeSite))
 
   // Close the mobile drawer whenever the route changes.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -229,6 +155,9 @@ export default function DenickLayout({ topbarRight, children }) {
                   >
                     <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
                     {!collapsed && <span className="sidebar-label">{item.label}</span>}
+                    {!collapsed && item.comingSoon && (
+                      <span style={{ marginLeft: 'auto', fontSize: '0.55rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#f59e0b', background: 'rgba(245,158,11,0.14)', padding: '0.05rem 0.35rem', borderRadius: 999 }}>soon</span>
+                    )}
                   </Link>
                 )
               })}

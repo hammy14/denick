@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>QRG & Documents — Mockup</title>
+<style>
+  :root{
+    --blue:#1b2a6b; --blue2:#3b82f6; --green:#10b981; --orange:#e05c4b; --amber:#f59e0b;
+    --purple:#8b5cf6; --teal:#0d9488; --red:#ef4444;
+    --text:#1e293b; --muted:#64748b; --border:#e2e8f0; --card:#ffffff; --bg:#f8fafc; --g100:#f1f5f9;
+    --radius:10px; --shadow:0 1px 4px rgba(0,0,0,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--text);}
+  .mock-banner{background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:.78rem;padding:.4rem 1rem;text-align:center;font-weight:600;}
+  .wrap{max-width:1240px;margin:0 auto;padding:1.5rem;}
+
+  .page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:1.25rem;flex-wrap:wrap;}
+  h1{font-size:1.5rem;margin:0 0 .25rem;letter-spacing:-.02em;}
+  .sub{color:var(--muted);font-size:.9rem;margin:0;}
+  .scope{display:flex;align-items:center;gap:.6rem;}
+  .site-chip{display:inline-flex;align-items:center;gap:.5rem;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.4rem .7rem;font-weight:700;font-size:.85rem;cursor:pointer;}
+  .site-logo{width:22px;height:22px;border-radius:4px;background:linear-gradient(135deg,#1b2a6b,#3b82f6);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:.7rem;font-weight:800;}
+  .lock{font-size:.72rem;color:var(--muted);display:inline-flex;align-items:center;gap:.3rem;}
+
+  .toolbar{display:flex;align-items:center;gap:.6rem;margin-bottom:1rem;flex-wrap:wrap;}
+  .search{flex:1;min-width:220px;display:flex;align-items:center;gap:.5rem;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:.5rem .75rem;}
+  .search input{border:none;outline:none;flex:1;font-size:.88rem;font-family:inherit;background:transparent;}
+  .chips{display:flex;gap:.4rem;flex-wrap:wrap;}
+  .chip{padding:.4rem .75rem;border-radius:999px;border:1px solid var(--border);background:var(--card);font-size:.78rem;font-weight:600;cursor:pointer;color:var(--muted);display:inline-flex;align-items:center;gap:.35rem;}
+  .chip.active{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .chip .n{font-size:.68rem;opacity:.8;}
+  .btn{padding:.5rem .9rem;border-radius:8px;border:none;font-size:.82rem;font-weight:700;cursor:pointer;color:#fff;display:inline-flex;align-items:center;gap:.4rem;}
+  .btn.primary{background:var(--blue);}
+  .btn.ghost{background:var(--card);color:var(--text);border:1px solid var(--border);}
+
+  .layout{display:grid;grid-template-columns:380px 1fr;gap:1rem;align-items:start;}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);}
+  .panel-head{padding:.7rem 1rem;border-bottom:1px solid var(--border);font-size:.7rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;justify-content:space-between;}
+
+  .cat{padding:.5rem 1rem .2rem;font-size:.64rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:.5rem;}
+  .cat .bar{width:3px;height:12px;border-radius:2px;}
+  .doc{display:flex;align-items:center;gap:.7rem;padding:.6rem 1rem;cursor:pointer;border-left:3px solid transparent;}
+  .doc:hover{background:var(--g100);}
+  .doc.sel{background:#eff6ff;border-left-color:var(--blue2);}
+  .ficon{width:34px;height:34px;border-radius:7px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;font-size:.6rem;font-weight:800;color:#fff;}
+  .pdf{background:#ef4444;} .md{background:#0d9488;} .img{background:#8b5cf6;} .link{background:#f59e0b;}
+  .doc .t{font-size:.84rem;font-weight:600;line-height:1.2;}
+  .doc .m{font-size:.7rem;color:var(--muted);margin-top:.15rem;}
+  .shared-tag{font-size:.56rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--teal);background:rgba(13,148,136,.12);padding:.05rem .3rem;border-radius:4px;margin-left:.35rem;}
+
+  /* viewer */
+  .viewer{min-height:560px;display:flex;flex-direction:column;}
+  .v-head{padding:.8rem 1rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:1rem;}
+  .v-title{font-weight:800;font-size:1rem;}
+  .v-meta{font-size:.74rem;color:var(--muted);margin-top:.2rem;display:flex;gap:.8rem;flex-wrap:wrap;}
+  .v-actions{display:flex;gap:.4rem;flex-shrink:0;}
+  .v-actions button{font-size:.76rem;padding:.35rem .6rem;border-radius:6px;border:1px solid var(--border);background:var(--card);cursor:pointer;color:var(--text);font-weight:600;}
+  .v-actions .danger{color:var(--red);border-color:rgba(239,68,68,.3);}
+  .v-body{flex:1;padding:1.25rem;overflow:auto;}
+
+  .pdf-view{height:520px;border:1px solid var(--border);border-radius:8px;background:#525659;display:flex;flex-direction:column;}
+  .pdf-bar{background:#333;color:#ddd;font-size:.74rem;padding:.4rem .75rem;display:flex;align-items:center;justify-content:space-between;border-radius:8px 8px 0 0;}
+  .pdf-page{flex:1;margin:1rem auto;width:70%;background:#fff;border-radius:3px;box-shadow:0 2px 12px rgba(0,0,0,.4);padding:2rem;overflow:hidden;}
+  .pdf-page h3{margin:.2rem 0 1rem;color:#1b2a6b;}
+  .pdf-page .ln{height:9px;background:#e2e8f0;border-radius:3px;margin:.5rem 0;}
+  .pdf-page .ln.s{width:60%;} .pdf-page .ln.m{width:85%;}
+
+  .md-view{max-width:720px;}
+  .md-view h2{font-size:1.2rem;border-bottom:1px solid var(--border);padding-bottom:.3rem;}
+  .md-view h3{font-size:1rem;color:var(--blue);}
+  .md-view code{background:var(--g100);padding:.1rem .35rem;border-radius:4px;font-size:.85em;}
+  .md-view pre{background:#0f172a;color:#e2e8f0;padding:.9rem;border-radius:8px;overflow:auto;font-size:.82rem;}
+  .md-view ul{line-height:1.7;}
+
+  .img-view{text-align:center;}
+  .img-ph{height:460px;border:1px dashed var(--border);border-radius:8px;background:linear-gradient(135deg,#eef2ff,#f8fafc);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;color:var(--muted);}
+
+  .link-view{max-width:520px;}
+  .link-card{border:1px solid var(--border);border-radius:10px;padding:1.25rem;display:flex;gap:1rem;align-items:center;}
+  .link-card .ico{width:48px;height:48px;border-radius:10px;background:var(--amber);color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.4rem;}
+
+  /* upload dropzone (shown when Upload clicked) */
+  .dz{border:2px dashed var(--blue2);border-radius:10px;background:#eff6ff;padding:2rem;text-align:center;color:var(--muted);margin:1rem;display:none;}
+  .dz.show{display:block;}
+</style>
+</head>
+<body>
+<div class="mock-banner">● MOCKUP for review — not wired to real data. Click documents, categories, and the search to try it.</div>
+<div class="wrap">
+
+  <div class="page-head">
+    <div>
+      <h1>📖 QRG &amp; Documents</h1>
+      <p class="sub">Quick reference guides, admin runbooks, screenshots and links — organized per site.</p>
+    </div>
+    <div class="scope">
+      <span class="lock">🔒 Admin only</span>
+      <div class="site-chip" title="Switch site (mock)">
+        <span class="site-logo">CS</span> CardSparky <span style="color:var(--muted);font-size:.6rem">▼</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search">🔎 <input id="q" placeholder="Search titles, tags, descriptions…" oninput="render()"/></div>
+    <div class="chips" id="chips"></div>
+    <button class="btn ghost" onclick="toggleDz()">⬆️ Upload file</button>
+    <button class="btn primary" onclick="alert('Mock: opens the markdown editor')">＋ New doc</button>
+  </div>
+
+  <div class="dz" id="dz">
+    Drop a PDF, image, or document here, or <b>browse</b> — up to 10 MB. Stored privately (admin-only), streamed through an authenticated link.
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: list -->
+    <div class="panel">
+      <div class="panel-head"><span>Documents</span><span id="count" style="font-weight:600;color:var(--muted)"></span></div>
+      <div id="list"></div>
+    </div>
+
+    <!-- RIGHT: viewer -->
+    <div class="panel viewer" id="viewer"></div>
+  </div>
+</div>
+
+<script>
+const CATS = [
+  {key:'all',   label:'All',          color:'#1b2a6b'},
+  {key:'qrg',   label:'QRGs',         color:'#0d9488'},
+  {key:'admin_doc', label:'Admin Docs', color:'#3b82f6'},
+  {key:'screenshot',label:'Screenshots',color:'#8b5cf6'},
+  {key:'link',  label:'Links',        color:'#f59e0b'},
+];
+const CAT_COLOR = Object.fromEntries(CATS.map(c=>[c.key,c.color]));
+const CAT_LABEL = {qrg:'QRGs',admin_doc:'Admin Documents',screenshot:'Screenshots',link:'Links'};
+
+const DOCS = [
+  {id:1, cat:'qrg', kind:'pdf', title:'Project Tracker — Quick Reference Guide', size:'2.4 MB', date:'2026-12-10', by:'Nick', tags:'tracker, qrg'},
+  {id:2, cat:'qrg', kind:'md',  title:'Admin Portal — QRG', size:'—', date:'2026-12-14', by:'Nick', tags:'portal, qrg',
+    md:`## Admin Portal — Quick Reference\n\n### Signing in\n- Go to **denick.com**, use your admin account.\n\n### Switching sites\n- Use the **site selector** top-left; every module scopes to the active site.\n\n### Common tasks\n- **New post:** Social → Posts → ＋\n- **Check live status:** Environment & Ops → Sites Overview\n\n\`\`\`\nTip: ⌘K opens the command palette\n\`\`\``},
+  {id:3, cat:'admin_doc', kind:'pdf', title:'Deployment Runbook (GoDaddy VPS)', size:'5.1 MB', date:'2026-12-08', by:'Nick', tags:'deploy, pm2, rsync'},
+  {id:4, cat:'admin_doc', kind:'md',  title:'Database Migration Guide', size:'—', date:'2026-11-30', by:'Nick', tags:'mysql, migration',
+    md:`## Database Migration Guide\n\n### Before you start\n- Take a backup: \`mysqldump …\`\n\n### Steps\n1. Apply schema changes\n2. Backfill data\n3. Verify row counts\n\n> Always test on a staging DB first.`},
+  {id:5, cat:'admin_doc', kind:'pdf', title:'Incident Response Checklist', size:'1.2 MB', date:'2026-12-01', by:'Nick', tags:'ops, incident', shared:true},
+  {id:6, cat:'screenshot', kind:'img', title:'Dashboard overview (Dec 2026)', size:'0.8 MB', date:'2026-12-12', by:'Nick', tags:'ui, dashboard'},
+  {id:7, cat:'screenshot', kind:'img', title:'Affiliate settings panel', size:'0.6 MB', date:'2026-12-09', by:'Nick', tags:'ui, affiliate'},
+  {id:8, cat:'link', kind:'link', title:'GoDaddy VPS console', url:'https://vps.godaddy.com', date:'2026-12-05', by:'Nick', tags:'hosting'},
+  {id:9, cat:'link', kind:'link', title:'Brand kit (Figma)', url:'https://figma.com/file/brandkit', date:'2026-11-20', by:'Nick', tags:'design', shared:true},
+];
+
+let active='all', selId=1;
+
+function kindBadge(k){return {pdf:'PDF',md:'MD',img:'IMG',link:'URL'}[k];}
+function kindClass(k){return {pdf:'pdf',md:'md',img:'img',link:'link'}[k];}
+
+function renderChips(){
+  document.getElementById('chips').innerHTML = CATS.map(c=>{
+    const n = c.key==='all'?DOCS.length:DOCS.filter(d=>d.cat===c.key).length;
+    return `<div class="chip ${active===c.key?'active':''}" onclick="setCat('${c.key}')">${c.label}<span class="n">${n}</span></div>`;
+  }).join('');
+}
+function setCat(k){active=k;render();}
+function toggleDz(){document.getElementById('dz').classList.toggle('show');}
+
+function render(){
+  renderChips();
+  const q=(document.getElementById('q').value||'').toLowerCase();
+  let list=DOCS.filter(d=>(active==='all'||d.cat===active) &&
+    (!q || (d.title+ ' '+(d.tags||'')).toLowerCase().includes(q)));
+  document.getElementById('count').textContent=list.length+' shown';
+
+  // group by category
+  const groups={};
+  list.forEach(d=>{(groups[d.cat]=groups[d.cat]||[]).push(d);});
+  const order=['qrg','admin_doc','screenshot','link'];
+  let html='';
+  order.forEach(cat=>{
+    if(!groups[cat]) return;
+    html+=`<div class="cat"><span class="bar" style="background:${CAT_COLOR[cat]}"></span>${CAT_LABEL[cat]}</div>`;
+    groups[cat].forEach(d=>{
+      html+=`<div class="doc ${d.id===selId?'sel':''}" onclick="sel(${d.id})">
+        <span class="ficon ${kindClass(d.kind)}">${kindBadge(d.kind)}</span>
+        <div><div class="t">${d.title}${d.shared?'<span class=shared-tag>shared</span>':''}</div>
+        <div class="m">${d.size&&d.size!=='—'?d.size+' · ':''}${d.date} · ${d.by}</div></div>
+      </div>`;
+    });
+  });
+  document.getElementById('list').innerHTML=html||'<div style="padding:1.5rem;color:var(--muted);font-size:.85rem">No documents match.</div>';
+  renderViewer();
+}
+
+function sel(id){selId=id;render();}
+
+function renderViewer(){
+  const d=DOCS.find(x=>x.id===selId)||DOCS[0];
+  const v=document.getElementById('viewer');
+  const actions = `<div class="v-actions">
+      ${d.kind==='link'?'<button>↗ Open</button>':'<button>⬇ Download</button>'}
+      ${d.kind==='md'?'<button>✎ Edit</button>':''}
+      <button>✎ Rename</button>
+      <button class="danger">🗑 Delete</button>
+    </div>`;
+  let body='';
+  if(d.kind==='pdf'){
+    body=`<div class="pdf-view">
+      <div class="pdf-bar"><span>📄 ${d.title}.pdf</span><span>Page 1 / 12 &nbsp; − 100% ＋ &nbsp; ⬇</span></div>
+      <div class="pdf-page"><h3>${d.title}</h3>
+        <div class="ln m"></div><div class="ln"></div><div class="ln s"></div>
+        <div class="ln m"></div><div class="ln"></div><div class="ln s"></div>
+        <div style="margin-top:1.2rem;color:#94a3b8;font-size:.8rem">(real PDF renders inline here, auth-gated)</div>
+      </div>
+    </div>`;
+  } else if(d.kind==='md'){
+    body=`<div class="md-view">${mdToHtml(d.md||'')}</div>`;
+  } else if(d.kind==='img'){
+    body=`<div class="img-view"><div class="img-ph"><div style="font-size:2.5rem">🖼️</div><div>${d.title}</div><div style="font-size:.75rem">(screenshot preview)</div></div></div>`;
+  } else {
+    body=`<div class="link-view"><div class="link-card"><div class="ico">🔗</div>
+      <div><div style="font-weight:700">${d.title}</div>
+      <div style="color:var(--muted);font-size:.82rem;margin-top:.25rem">${d.url}</div>
+      <a href="${d.url}" target="_blank" style="font-size:.8rem;color:var(--blue2);font-weight:600">Open in new tab ↗</a></div></div></div>`;
+  }
+  v.innerHTML=`<div class="v-head">
+      <div><div class="v-title">${d.title}</div>
+        <div class="v-meta"><span>${CAT_LABEL[d.cat]}</span>${d.size&&d.size!=='—'?'<span>'+d.size+'</span>':''}<span>Updated ${d.date}</span><span>by ${d.by}</span>${d.shared?'<span style="color:var(--teal)">shared across sites</span>':''}</div>
+      </div>${actions}</div>
+    <div class="v-body">${body}</div>`;
+}
+
+function mdToHtml(md){
+  // tiny markdown-ish renderer just for the mock
+  let h=md
+    .replace(/```([\s\S]*?)```/g,(m,c)=>'<pre>'+c.trim()+'</pre>')
+    .replace(/^### (.*)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.*)$/gm,'<h2>$1</h2>')
+    .replace(/^> (.*)$/gm,'<blockquote style="border-left:3px solid #e2e8f0;margin:.5rem 0;padding:.2rem .8rem;color:#64748b">$1</blockquote>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  // lists
+  h=h.replace(/(^|\n)((?:\d+\. .*(?:\n|$))+)/g,(m,p,block)=>p+'<ol>'+block.trim().split(/\n/).map(l=>'<li>'+l.replace(/^\d+\.\s*/,'')+'</li>').join('')+'</ol>');
+  h=h.replace(/(^|\n)((?:- .*(?:\n|$))+)/g,(m,p,block)=>p+'<ul>'+block.trim().split(/\n/).map(l=>'<li>'+l.replace(/^- /,'')+'</li>').join('')+'</ul>');
+  h=h.replace(/\n{2,}/g,'<br/>');
+  return h;
+}
+
+render();
+</script>
+</body>
+</html>

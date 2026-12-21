@@ -10,6 +10,17 @@ const PT_SHIRT_LABEL = score =>
   score <= 10 ? 'XS' : score <= 25 ? 'S' : score <= 50 ? 'M' : score <= 100 ? 'L' : 'XL'
 
 async function ensureProjectTracker(pool) {
+  // Per-site Idea Bucket: a persistent staging list of raw ideas, separate from
+  // committed Idea-tasks. utf8mb4 so arrows/emoji in ideas are safe.
+  await pool.query(`CREATE TABLE IF NOT EXISTS idea_bucket_items (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    site_id INT NOT NULL,
+    text VARCHAR(1000) NOT NULL,
+    sort_order INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_site (site_id)
+  ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`).catch(() => {})
+  await pool.query(`ALTER TABLE releases ADD COLUMN release_notes TEXT`).catch(() => {})
   await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled') DEFAULT 'Idea'`).catch(() => {})
   // 'Blocked' tracks a task waiting on a dependency (distinct from priority); 'Chore'/'Spike' cover non-feature work.
   await pool.query(`ALTER TABLE tasks MODIFY COLUMN type ENUM('Enhancement','Bug','Change Request','Chore','Spike') DEFAULT 'Enhancement'`).catch(() => {})
@@ -108,15 +119,21 @@ export default function projectTrackerRoutes(pools) {
 
   // Tasks
   r.get('/pt/tasks', requireAuth, async (req, res) => {
-    const { project_id, release_id, status, type } = req.query
+    const { project_id, release_id, status, type, site_id } = req.query
     const where = []; const params = []
-    if (project_id) { where.push('project_id = ?'); params.push(project_id) }
-    if (release_id) { where.push('release_id = ?'); params.push(release_id) }
-    if (status) { where.push('status = ?'); params.push(status) }
-    if (type) { where.push('type = ?'); params.push(type) }
+    if (project_id) { where.push('t.project_id = ?'); params.push(project_id) }
+    if (release_id) { where.push('t.release_id = ?'); params.push(release_id) }
+    if (status) { where.push('t.status = ?'); params.push(status) }
+    if (type) { where.push('t.type = ?'); params.push(type) }
+    if (site_id) { where.push('p.site_id = ?'); params.push(site_id) }
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
     try {
-      const [rows] = await pt().query(`SELECT * FROM tasks ${whereSql} ORDER BY created_at DESC`, params)
+      // LEFT JOIN the parent project so every task carries its project_name,
+      // regardless of the active-site filter on the client.
+      const [rows] = await pt().query(
+        `SELECT t.*, p.name AS project_name FROM tasks t LEFT JOIN projects p ON p.id = t.project_id ${whereSql} ORDER BY t.created_at DESC`,
+        params
+      )
       res.json(rows)
     } catch (err) { sendError(res, err) }
   })
@@ -132,7 +149,10 @@ export default function projectTrackerRoutes(pools) {
     const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled']) ?? 'Idea'
     const priority = vEnum(req.body.priority, ['Low','Medium','High','Critical']) ?? 'Medium'
     const shirt_size = vEnum(req.body.shirt_size, ['XS','S','M','L','XL']) ?? 'S'
-    const assignee = vStr(req.body.assignee, 100)
+    // Default assignee to 'Eric' when the caller leaves it blank — the creation
+    // steering treats Eric as the default owner, but older scripts omitted the
+    // field and stored "" / null. Enforce it here so it's never empty.
+    const assignee = vStr(req.body.assignee, 100) || 'Eric'
     const phase = req.body.phase ? vInt(req.body.phase, 1, 10) : null
     const sort_order = vInt(req.body.sort_order, 0) || 0
     const impact = req.body.impact ? vInt(req.body.impact, 1, 5) : null
@@ -226,12 +246,13 @@ export default function projectTrackerRoutes(pools) {
 
   // Releases
   r.get('/pt/releases', requireAuth, async (req, res) => {
-    const { project_id } = req.query
+    const { project_id, site_id } = req.query
     const where = []; const params = []
-    if (project_id) { where.push('project_id = ?'); params.push(project_id) }
+    if (project_id) { where.push('r.project_id = ?'); params.push(project_id) }
+    if (site_id) { where.push('p.site_id = ?'); params.push(site_id) }
     const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : ''
     try {
-      const [rows] = await pt().query(`SELECT r.*, (SELECT COUNT(*) FROM tasks t WHERE t.release_id = r.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.release_id = r.id AND t.status = 'Done') AS done_count FROM releases r ${whereSql} ORDER BY r.created_at DESC`, params)
+      const [rows] = await pt().query(`SELECT r.*, (SELECT COUNT(*) FROM tasks t WHERE t.release_id = r.id) AS task_count, (SELECT COUNT(*) FROM tasks t WHERE t.release_id = r.id AND t.status = 'Done') AS done_count FROM releases r LEFT JOIN projects p ON p.id = r.project_id ${whereSql} ORDER BY r.created_at DESC`, params)
       res.json(rows)
     } catch (err) { sendError(res, err) }
   })
@@ -243,9 +264,13 @@ export default function projectTrackerRoutes(pools) {
     const description = vStr(req.body.description, 2000)
     const release_date = req.body.release_date || null
     const status = vEnum(req.body.status, ['Planning','In Progress','Released']) ?? 'Planning'
+    const release_notes = vStr(req.body.release_notes, 5000)
     if (!project_id || !version) return res.status(400).json({ error: 'project_id and version required' })
     try {
-      const [result] = await pt().query('INSERT INTO releases (project_id, version, name, description, release_date, status) VALUES (?,?,?,?,?,?)', [project_id, version, name, description, release_date, status])
+      // Guard against a duplicate version within the same project.
+      const [dup] = await pt().query('SELECT id FROM releases WHERE project_id = ? AND version = ?', [project_id, version])
+      if (dup.length) return res.status(409).json({ error: `Version ${version} already exists for this project` })
+      const [result] = await pt().query('INSERT INTO releases (project_id, version, name, description, release_date, status, release_notes) VALUES (?,?,?,?,?,?,?)', [project_id, version, name, description, release_date, status, release_notes])
       res.json({ ok: true, id: result.insertId })
     } catch (err) { sendError(res, err) }
   })
@@ -256,9 +281,10 @@ export default function projectTrackerRoutes(pools) {
     const description = vStr(req.body.description, 2000)
     const release_date = req.body.release_date || null
     const status = vEnum(req.body.status, ['Planning','In Progress','Released']) ?? 'Planning'
+    const release_notes = vStr(req.body.release_notes, 5000)
     if (!version) return res.status(400).json({ error: 'Version required' })
     try {
-      await pt().query('UPDATE releases SET version=?, name=?, description=?, release_date=?, status=? WHERE id=?', [version, name, description, release_date, status, req.params.id])
+      await pt().query('UPDATE releases SET version=?, name=?, description=?, release_date=?, status=?, release_notes=? WHERE id=?', [version, name, description, release_date, status, release_notes, req.params.id])
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
@@ -315,8 +341,8 @@ export default function projectTrackerRoutes(pools) {
           taskModel = parts[1].trim() || mdl
         }
         await pt().query(
-          'INSERT INTO tasks (project_id, title, type, status, priority, shirt_size, model) VALUES (?,?,?,?,?,?,?)',
-          [pid, taskTitle, 'Enhancement', 'Idea', 'Medium', 'S', taskModel]
+          'INSERT INTO tasks (project_id, title, type, status, priority, shirt_size, assignee, model) VALUES (?,?,?,?,?,?,?,?)',
+          [pid, taskTitle, 'Enhancement', 'Idea', 'Medium', 'S', 'Eric', taskModel]
         )
       }
       logActivity(authPool(), { userId: req.user?.id, action: 'bulk_import', entityType: 'task', message: `Imported ${ideas.length} ideas` })
@@ -422,6 +448,7 @@ export default function projectTrackerRoutes(pools) {
   // ── Weekly Digest ─────────────────────────────────────────────────────────────
   r.get('/pt/weekly-digest', requireAuth, async (req, res) => {
     const site_id = req.query.site_id
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 90) // validated int, safe to interpolate
     try {
       const siteJoin = site_id ? 'JOIN projects p ON t.project_id = p.id' : ''
       const siteWhere = site_id ? 'WHERE p.site_id = ?' : ''
@@ -429,35 +456,35 @@ export default function projectTrackerRoutes(pools) {
 
       // Tasks completed this week
       const [completed] = await pt().query(
-        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.updated_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.updated_at DESC`,
+        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.updated_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL ${days} DAY) ORDER BY t.updated_at DESC`,
         params
       )
 
       // Tasks created this week
       const [created] = await pt().query(
-        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.created_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.created_at DESC`,
+        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.created_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.created_at >= DATE_SUB(NOW(), INTERVAL ${days} DAY) ORDER BY t.created_at DESC`,
         params
       )
 
       // Projects progressed (any task updated this week)
       const [progressed] = await pt().query(
-        `SELECT DISTINCT p.id, p.name, p.status, p.shirt_size, (SELECT COUNT(*) FROM tasks t2 WHERE t2.project_id = p.id) as task_count, (SELECT COUNT(*) FROM tasks t2 WHERE t2.project_id = p.id AND t2.status = 'Done') as done_count FROM projects p JOIN tasks t ON t.project_id = p.id WHERE t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ${site_id ? 'AND p.site_id = ?' : ''} ORDER BY p.name`,
+        `SELECT DISTINCT p.id, p.name, p.status, p.shirt_size, (SELECT COUNT(*) FROM tasks t2 WHERE t2.project_id = p.id) as task_count, (SELECT COUNT(*) FROM tasks t2 WHERE t2.project_id = p.id AND t2.status = 'Done') as done_count FROM projects p JOIN tasks t ON t.project_id = p.id WHERE t.updated_at >= DATE_SUB(NOW(), INTERVAL ${days} DAY) ${site_id ? 'AND p.site_id = ?' : ''} ORDER BY p.name`,
         params
       )
 
       // Ideas added this week
       const [ideas] = await pt().query(
-        `SELECT t.id, t.title, t.project_id, t.created_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Idea' AND t.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) ORDER BY t.created_at DESC`,
+        `SELECT t.id, t.title, t.project_id, t.created_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Idea' AND t.created_at >= DATE_SUB(NOW(), INTERVAL ${days} DAY) ORDER BY t.created_at DESC`,
         params
       )
 
       // Velocity comparison (this week vs last week)
       const [thisWeek] = await pt().query(
-        `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)`,
+        `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL ${days} DAY)`,
         params
       )
       const [lastWeek] = await pt().query(
-        `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) AND t.updated_at < DATE_SUB(NOW(), INTERVAL 7 DAY)`,
+        `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL ${days * 2} DAY) AND t.updated_at < DATE_SUB(NOW(), INTERVAL ${days} DAY)`,
         params
       )
 
@@ -466,7 +493,8 @@ export default function projectTrackerRoutes(pools) {
         created,
         progressed,
         ideas,
-        velocity: { thisWeek: thisWeek[0]?.cnt || 0, lastWeek: lastWeek[0]?.cnt || 0 }
+        velocity: { thisWeek: thisWeek[0]?.cnt || 0, lastWeek: lastWeek[0]?.cnt || 0 },
+        days,
       })
     } catch (err) { sendError(res, err) }
   })
@@ -902,6 +930,62 @@ export default function projectTrackerRoutes(pools) {
       logActivity(authPool(), { siteId: site_id, userId: req.user?.id, action: 'project_from_template', entityType: 'project', entityId: projectId, message: `Project "${project_name}" created from template with ${templateWorks.length} works and ${totalTasks} tasks` })
       
       res.json({ ok: true, projectId, worksCreated: templateWorks.length, tasksCreated: totalTasks })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Idea Bucket (per-site, persistent) ──────────────────────────────────────
+  r.get('/pt/idea-bucket', requireAuth, async (req, res) => {
+    try {
+      const siteId = vInt(req.query.site_id, 1)
+      if (!siteId) return res.json([])
+      const [rows] = await pt().query('SELECT * FROM idea_bucket_items WHERE site_id = ? ORDER BY sort_order, id', [siteId])
+      res.json(rows)
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Add one idea (text) or many (items: []). Appends to the end of the site's bucket.
+  r.post('/pt/idea-bucket', requireAuth, async (req, res) => {
+    try {
+      const siteId = vInt(req.body.site_id, 1)
+      if (!siteId) return res.status(400).json({ error: 'site_id required' })
+      const raw = Array.isArray(req.body.items) ? req.body.items : (req.body.text != null ? [req.body.text] : [])
+      const clean = raw.map(s => (vStr(String(s), 1000) || '').trim()).filter(Boolean)
+      if (!clean.length) return res.status(400).json({ error: 'no items' })
+      const [[{ maxo }]] = await pt().query('SELECT COALESCE(MAX(sort_order),0) AS maxo FROM idea_bucket_items WHERE site_id = ?', [siteId])
+      let order = Number(maxo)
+      const ids = []
+      for (const text of clean) {
+        order += 1
+        const [ins] = await pt().query('INSERT INTO idea_bucket_items (site_id, text, sort_order) VALUES (?,?,?)', [siteId, text, order])
+        ids.push(ins.insertId)
+      }
+      res.json({ ok: true, added: ids.length, ids })
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.put('/pt/idea-bucket/:id', requireAuth, async (req, res) => {
+    try {
+      const text = vStr(req.body.text, 1000, true)
+      if (!text || !text.trim()) return res.status(400).json({ error: 'text required' })
+      await pt().query('UPDATE idea_bucket_items SET text = ? WHERE id = ?', [text.trim(), vInt(req.params.id, 1, 999999999, true)])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  r.delete('/pt/idea-bucket/:id', requireAuth, async (req, res) => {
+    try {
+      await pt().query('DELETE FROM idea_bucket_items WHERE id = ?', [vInt(req.params.id, 1, 999999999, true)])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Clear a site's entire bucket.
+  r.delete('/pt/idea-bucket', requireAuth, async (req, res) => {
+    try {
+      const siteId = vInt(req.query.site_id, 1)
+      if (!siteId) return res.status(400).json({ error: 'site_id required' })
+      await pt().query('DELETE FROM idea_bucket_items WHERE site_id = ?', [siteId])
+      res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
 

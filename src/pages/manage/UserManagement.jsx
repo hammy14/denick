@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { useSite } from '../../context/SiteContext'
 
-const EMPTY = { name: '', email: '', password: '', role: 'user', plan: 'explorer', owner: '', site_id: '' }
+const EMPTY = { name: '', email: '', password: '', role: 'user', plan: 'explorer', owner: '', site_ids: [] }
 const ROLES = ['user', 'admin']
 const PLAN_OPTIONS = [
   { value: 'explorer',  label: 'Explorer (Free)' },
@@ -51,7 +51,7 @@ export default function UserManagement() {
 
   function handleEdit(user) {
     setEditId(user.id)
-    setForm({ name: user.name, email: user.email, password: '', role: user.role, plan: user.plan ?? 'explorer', owner: user.owner ?? '', site_id: user.site_id || '' })
+    setForm({ name: user.name, email: user.email, password: '', role: user.role, plan: user.plan ?? 'explorer', owner: user.owner ?? '', site_ids: (user.site_ids && user.site_ids.length) ? user.site_ids : (user.site_id ? [user.site_id] : []) })
     setError('')
   }
 
@@ -82,10 +82,31 @@ export default function UserManagement() {
           <select className="opp-filter" value={form.plan} onChange={e => setForm(f => ({ ...f, plan: e.target.value }))} title="Subscription tier">
             {PLAN_OPTIONS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
           </select>
-          <select className="opp-filter" value={form.site_id || ''} onChange={e => setForm(f => ({ ...f, site_id: e.target.value ? parseInt(e.target.value) : null }))}>
-            <option value="">All Sites</option>
-            {(sites || []).map(s => <option key={s.id} value={s.id}>{s.icon} {s.name}</option>)}
-          </select>
+        </div>
+        {/* Multi-site access: grant this email one or more specific sites, or All Sites. */}
+        <div>
+          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.4rem' }}>Site access</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem 1rem', alignItems: 'center', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.6rem 0.75rem' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem', fontWeight: 600 }}>
+              <input
+                type="checkbox"
+                checked={(sites || []).length > 0 && form.site_ids.length === (sites || []).length}
+                onChange={e => setForm(f => ({ ...f, site_ids: e.target.checked ? (sites || []).map(s => s.id) : [] }))}
+              />
+              All Sites
+            </label>
+            <span style={{ color: 'var(--border)' }}>|</span>
+            {(sites || []).map(s => (
+              <label key={s.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem' }}>
+                <input
+                  type="checkbox"
+                  checked={form.site_ids.includes(s.id)}
+                  onChange={e => setForm(f => ({ ...f, site_ids: e.target.checked ? [...f.site_ids, s.id] : f.site_ids.filter(x => x !== s.id) }))}
+                />
+                {s.icon} {s.name}
+              </label>
+            ))}
+          </div>
         </div>
         {error && <p style={{ color: 'var(--red)', fontSize: '0.85rem', margin: 0 }}>{error}</p>}
         <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -119,7 +140,13 @@ export default function UserManagement() {
                 <td style={{ fontSize: '0.85rem' }}>{user.owner || '—'}</td>
                 <td><span className="badge" style={roleStyle(user.role)}>{user.role}</span></td>
                 <td><span className="badge" style={planStyle}>{user.role === 'admin' ? 'all (admin)' : (user.plan || 'explorer')}</span></td>
-                <td style={{ fontSize: '0.82rem' }}>{(() => { const s = (sites || []).find(s => s.id === user.site_id); return s ? `${s.icon} ${s.name}` : '—' })()}</td>
+                <td style={{ fontSize: '0.82rem' }}>{(() => {
+                  const ids = (user.site_ids && user.site_ids.length) ? user.site_ids : (user.site_id ? [user.site_id] : [])
+                  const active = (sites || [])
+                  if (!ids.length) return '—'
+                  if (active.length && ids.length === active.length) return 'All Sites'
+                  return ids.map(id => active.find(s => s.id === id)).filter(Boolean).map(s => `${s.icon} ${s.name}`).join(', ') || `${ids.length} site(s)`
+                })()}</td>
                 <td>
                   <div style={{ display: 'flex', gap: '0.4rem' }}>
                     <button className="icon-btn" onClick={() => handleEdit(user)} aria-label={`Edit user ${user.email}`}>✏️</button>

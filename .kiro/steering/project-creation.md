@@ -20,6 +20,8 @@ These apply to every project/task created through this flow unless the user over
 - **site_id** = auto-detected from the active workspace (see map in Site IDs)
 - **status** = `Idea` for new tasks, `Active` for new projects
 
+> These are not optional template decoration. **Put `assignee`, `model`, and `est_hours` on every task object** — the generation agent must set them explicitly. The creation-script template includes an `assertTasks()` guard that throws if any of the three is missing, so an omission fails before anything is written rather than silently storing `""`/`null`. The API also now backfills `assignee` to `Eric` when blank as a safety net, but don't rely on it — set all three.
+
 So the minimal prompt is just the feature area plus bullets: `#project-creation Research Tab enhancements: <bullets>`.
 
 ---
@@ -68,12 +70,15 @@ Projects and tasks are created through the Project Tracker REST API, not direct 
 
 - **Base URL**: `http://localhost:3001/api`
 - **Endpoints**: `POST /pt/projects`, `POST /pt/tasks`
-- **Auth**: `Authorization: Bearer <token>` — sign a short-lived admin JWT at runtime using `JWT_SECRET` from `.env` (never hardcode a token)
+- **Auth**: `Authorization: Bearer <token>` — sign a short-lived admin JWT using the **Denick backend's** `JWT_SECRET`, loaded from `denick/.env` (the API runs there). Never hardcode a token. **Signing with another site's `JWT_SECRET` returns 401 and nothing is created** — so always load denick's `.env`, even when you run from a different site's workspace (CardSparky, CaseCipher, …).
 
 ```javascript
 import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
-dotenv.config()
+// Project Tracker (DB + API + JWT_SECRET) live in the Denick backend. Load its
+// .env so this works from ANY site's workspace — signing with another site's
+// JWT_SECRET returns 401 and creates nothing.
+dotenv.config({ path: '/Users/endimac/denick/.env' })
 
 const API_BASE = process.env.PT_API_BASE || 'http://localhost:3001/api'
 const token = jwt.sign({ id: 1, role: 'admin', name: 'Kiro' }, process.env.JWT_SECRET, { expiresIn: '1h' })
@@ -333,7 +338,10 @@ Every project creation uses this API-based Node.js script pattern. It creates th
 #!/usr/bin/env node
 import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
-dotenv.config()
+// Project Tracker (DB + API + JWT_SECRET) live in the Denick backend. Load its
+// .env so this works from ANY site's workspace — signing with another site's
+// JWT_SECRET returns 401 and creates nothing.
+dotenv.config({ path: '/Users/endimac/denick/.env' })
 
 const API_BASE = process.env.PT_API_BASE || 'http://localhost:3001/api'
 const token = jwt.sign({ id: 1, role: 'admin', name: 'Kiro' }, process.env.JWT_SECRET, { expiresIn: '1h' })
@@ -372,8 +380,22 @@ const TASKS = [
   }
 ]
 
+// Guard: fail loudly if any task is missing a field the steering requires on
+// every task. Silent omissions here are exactly how assignee/model/est_hours
+// ended up blank in past projects — catch them before anything is written.
+function assertTasks(tasks) {
+  tasks.forEach((t, i) => {
+    const missing = []
+    if (!t.assignee || !String(t.assignee).trim()) missing.push('assignee')
+    if (!t.model || !String(t.model).trim()) missing.push('model')
+    if (t.est_hours == null || t.est_hours === '') missing.push('est_hours')
+    if (missing.length) throw new Error(`Task #${i + 1} "${t.title}" is missing: ${missing.join(', ')}`)
+  })
+}
+
 async function main() {
   try {
+    assertTasks(TASKS)
     const { id: projectId } = await api('/pt/projects', PROJECT)
     console.log(`Created project ${projectId}: ${PROJECT.name}`)
 
@@ -393,7 +415,9 @@ async function main() {
 main()
 ```
 
-> The API server (`http://localhost:3001`) must be running. If it isn't, start it with `npm run dev` before executing the script.
+> **Run the script from the Denick workspace** (`/Users/endimac/denick`). The Project Tracker API, its deps (`jsonwebtoken`, `dotenv`) and its `.env` all live there — other sites' workspaces don't have these, so a script run from CardSparky/CaseCipher/etc. would fail to resolve modules or sign a valid token. Detect the target site from the session's workspace and set `site_id` accordingly; only the `site_id` field needs to point at the other site, not the execution location.
+>
+> The API server (`http://localhost:3001`) must also be running — start it with `npm run dev` in the Denick workspace if it isn't.
 
 ---
 
@@ -417,7 +441,7 @@ main()
 8. **Ask questions** - Resolve any ambiguity before building
 9. **Wait for approval** - Do NOT proceed until the user approves
 10. **Generate script** - Follow the template above
-11. **Execute script** - `node create-{site}-{feature}-{date}.js`
+11. **Execute script** - from the Denick workspace: `cd /Users/endimac/denick && node create-{site}-{feature}-{date}.js` (deps + `.env` + API all live there, even when the project targets another site)
 12. **Verify in UI** - Check Project Tracker dashboard
 
 ---

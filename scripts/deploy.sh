@@ -3,7 +3,7 @@
 # deploy.sh — push a built site to its VPS and restart it.
 #
 # Two site shapes:
-#   KIND=spa  (denick, cardsparky) — static SPA + one Express API:
+#   KIND=spa  (denick, cardsparky, cardvaultindex, darkhistoryamerica, casecipher) — static SPA + one Express API:
 #     frontend -> rsync dist/ into ~/public_html/ (served by Apache)
 #     backend  -> rsync server.js + routes/ + src/ into ~/<app>/
 #     restart  -> pm2 restart <api>
@@ -14,10 +14,11 @@
 #                 everything else -> web). Same-domain, no CORS.
 #
 # Hosts come from ~/.ssh/config aliases (denick-vps, cardsparky-vps,
-# soccerbeacon-vps); no secrets live in this script. Run it from the site's repo root.
+# cardvaultindex-vps, soccerbeacon-vps); no secrets live in this script.
+# darkhistoryamerica is co-hosted on denick-vps. Run it from the site's repo root.
 #
 # Usage:
-#   ./scripts/deploy.sh <denick|cardsparky|soccerbeacon> [options]
+#   ./scripts/deploy.sh <denick|cardsparky|cardvaultindex|darkhistoryamerica|casecipher|soccerbeacon> [options]
 #
 # Options:
 #   --dry-run         Print every action, change nothing.
@@ -55,7 +56,7 @@ NVM_LOAD='export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/n
 SITE=""; DRY=false; SKIP_BUILD=false; FRONTEND_ONLY=false; BACKEND_ONLY=false; DO_INSTALL=false; ASSUME_YES=false
 for a in "$@"; do
   case "$a" in
-    denick|cardsparky|soccerbeacon) SITE="$a" ;;
+    denick|cardsparky|cardvaultindex|darkhistoryamerica|casecipher|soccerbeacon) SITE="$a" ;;
     --dry-run)       DRY=true ;;
     --skip-build)    SKIP_BUILD=true ;;
     --frontend-only) FRONTEND_ONLY=true ;;
@@ -66,11 +67,14 @@ for a in "$@"; do
     *) die "Unknown argument: $a (try --help)" ;;
   esac
 done
-[ -n "$SITE" ] || die "Which site? Usage: ./scripts/deploy.sh <denick|cardsparky|soccerbeacon> [options]"
+[ -n "$SITE" ] || die "Which site? Usage: ./scripts/deploy.sh <denick|cardsparky|cardvaultindex|darkhistoryamerica|casecipher|soccerbeacon> [options]"
 $FRONTEND_ONLY && $BACKEND_ONLY && die "--frontend-only and --backend-only are mutually exclusive"
 
 # ── Per-site configuration ────────────────────────────────────────────────────
 # Dirs use ~ so the remote shell expands them.
+# SERVER_ENTRY is the backend entry file (relative to APP_DIR) used for the
+# preflight check and the pm2 fallback start; most SPA sites keep server.js.
+SERVER_ENTRY="server.js"
 case "$SITE" in
   denick)
     KIND=spa; ALIAS="denick-vps"; DOMAIN="denick.com"; PM2_NAME="denick-api"
@@ -81,6 +85,28 @@ case "$SITE" in
     KIND=spa; ALIAS="cardsparky-vps"; DOMAIN="cardsparky.com"; PM2_NAME="cardsparky-api"
     APP_DIR="~/cardsparky-app"; PUBLIC_DIR="~/public_html"
     BACKEND_PATHS=(server.js package.json package-lock.json routes src)
+    ;;
+  cardvaultindex)
+    KIND=spa; ALIAS="cardvaultindex-vps"; DOMAIN="cardvaultindex.com"; PM2_NAME="cardvaultindex-api"
+    APP_DIR="~/cardvaultindex-app"; PUBLIC_DIR="~/public_html"
+    # ESM backend; all server code lives under src/ (no top-level routes/).
+    BACKEND_PATHS=(server.js package.json package-lock.json src)
+    ;;
+  darkhistoryamerica)
+    # Addon domain inside the denick account (user tex7275): its own pm2 process
+    # and app dir, but NOT its own cPanel account. Served at darkhistoryamerica.com;
+    # the docroot folder is still named darkhistory.denick.com (its legacy name).
+    KIND=spa; ALIAS="denick-vps"; DOMAIN="darkhistoryamerica.com"; PM2_NAME="darkhistory-api"
+    APP_DIR="~/darkhistory-app"; PUBLIC_DIR="~/public_html/darkhistory.denick.com"
+    # ESM backend; routes/ at repo root (no src/ on the server).
+    BACKEND_PATHS=(server.js package.json package-lock.json routes)
+    ;;
+  casecipher)
+    KIND=spa; ALIAS="casecipher-vps"; DOMAIN="casecipher.com"; PM2_NAME="casecipher-api"
+    APP_DIR="~/casecipher-app"; PUBLIC_DIR="~/public_html"
+    # ESM backend; entry + all server code live under server/ (no root server.js).
+    SERVER_ENTRY="server/index.js"
+    BACKEND_PATHS=(server package.json package-lock.json)
     ;;
   soccerbeacon)
     KIND=next; ALIAS="soccerbeacon-vps"; DOMAIN="soccerbeacon.com"
@@ -94,7 +120,7 @@ esac
 # ── Preflight ─────────────────────────────────────────────────────────────────
 step "Preflight ($SITE → $DOMAIN, kind=$KIND)"
 if [ "$KIND" = "spa" ]; then
-  [ -f package.json ] && [ -f server.js ] || die "Run this from the $SITE repo root (package.json + server.js not found in $(pwd))."
+  [ -f package.json ] && [ -f "$SERVER_ENTRY" ] || die "Run this from the $SITE repo root (package.json + $SERVER_ENTRY not found in $(pwd))."
 else
   [ -f frontend/package.json ] && [ -f backend/server.js ] || die "Run this from the $SITE repo root (frontend/ + backend/ not found in $(pwd))."
 fi
@@ -223,7 +249,8 @@ if [ "$KIND" = "next" ]; then
 fi
 
 # ════════════════════════════════════════════════════════════════════════════════
-# KIND=spa (denick, cardsparky): static SPA + one Express API — unchanged flow
+# KIND=spa (denick, cardsparky, cardvaultindex, darkhistoryamerica, casecipher):
+# static SPA + one Express API — shared flow (SERVER_ENTRY varies per site)
 # ════════════════════════════════════════════════════════════════════════════════
 if ! $BACKEND_ONLY; then
   TS="$(date +%Y%m%d-%H%M%S)"
@@ -265,7 +292,7 @@ if ! $FRONTEND_ONLY; then
   fi
 
   step "Restart API  (pm2: $PM2_NAME)"
-  RESTART_CMD="$NVM_LOAD cd $APP_DIR && (pm2 restart $PM2_NAME --update-env || pm2 start server.js --name $PM2_NAME --update-env) && pm2 save >/dev/null && echo restarted-$PM2_NAME"
+  RESTART_CMD="$NVM_LOAD cd $APP_DIR && (pm2 restart $PM2_NAME --update-env || pm2 start $SERVER_ENTRY --name $PM2_NAME --update-env) && pm2 save >/dev/null && echo restarted-$PM2_NAME"
   if $DRY; then info "\$ ssh $ALIAS \"$RESTART_CMD\""; else
     ssh "${SSH_OPTS[@]}" "$ALIAS" "$RESTART_CMD" 2>&1 | strip_noise | sed 's/^/  /' || die "pm2 restart failed"
     ok "$PM2_NAME restarted"

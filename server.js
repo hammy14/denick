@@ -41,6 +41,7 @@ import projectTrackerRoutes from './routes/projectTracker.js'
 import analyticsRoutes from './routes/analytics.js'
 import socialRoutes from './routes/social.js'
 import sitesRoutes from './routes/sites.js'
+import siteDocumentsRoutes from './routes/siteDocuments.js'
 import activityRoutes, { logActivity } from './routes/activity.js'
 import seoRoutes from './routes/seo.js'
 import seoResearchRoutes from './routes/seoResearch.js'
@@ -48,6 +49,7 @@ import databaseRoutes from './routes/databases.js'
 import soccerBeaconRoutes from './routes/soccerBeacon.js'
 import redditRoutes from './routes/reddit.js'
 import contentManagementRoutes from './routes/contentManagement.js'
+import cardsparkyMetricsRoutes from './routes/cardsparkyMetrics.js'
 import { runNewsFetch } from './routes/newsRss.js'
 import contentCalendarRoutes from './routes/contentCalendar.js'
 import siteMonitoringRoutes from './routes/siteMonitoring.js'
@@ -151,6 +153,8 @@ app.use('/api', (req, res, next) => {
   if (req.path === '/health') return next()
   if (req.path === '/network-info') return next()
   if (req.path === '/sites') return next()
+  if (req.path === '/sites/status') return next() // read-only liveness of public domains
+  if (req.path === '/sites/ops-status') return next() // read-only local+prod status
   // Public, read-only site content (announcements/tips/news/affiliate) consumed
   // cross-origin by the sites (e.g. CardSparky). GET only.
   if (req.method === 'GET' && req.path.startsWith('/content/public/')) return next()
@@ -254,11 +258,13 @@ app.use('/api', projectTrackerRoutes(pools))
 app.use('/api', analyticsRoutes(pools))
 app.use('/api', socialRoutes(pools))
 app.use('/api', sitesRoutes(pools))
+app.use('/api', siteDocumentsRoutes(pools))
 app.use('/api', activityRoutes(pools))
 app.use('/api', databaseRoutes(pools))
 app.use('/api', soccerBeaconRoutes(pools))
 app.use('/api', redditRoutes(pools))
 app.use('/api', contentManagementRoutes(pools))
+app.use('/api', cardsparkyMetricsRoutes(pools))
 app.use('/api/content-calendar', contentCalendarRoutes)
 app.use('/api/monitoring', siteMonitoringRoutes(pools))
 app.use('/api', crimeStatisticsRoutes(pools))

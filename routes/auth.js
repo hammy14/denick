@@ -6,9 +6,51 @@ import { vStr, vEmail, vEnum, vInt, requireAuth, requireAdmin, JWT_SECRET, JWT_E
 
 const PLANS = ['explorer', 'collector', 'premier', 'elite']
 
+// Many-to-many user->site access. Idempotent: creates the join table and
+// backfills any user who has no grants yet from their legacy single `site_id`
+// (one site) or, when that is null ("All Sites"), every active site. Running
+// this never removes an existing grant, so it can't lock anyone out.
+async function ensureUserSites(pool) {
+  if (!pool) return
+  await pool.query(`CREATE TABLE IF NOT EXISTS user_sites (
+    user_id INT NOT NULL,
+    site_id INT NOT NULL,
+    PRIMARY KEY (user_id, site_id),
+    INDEX idx_user (user_id)
+  )`).catch(() => {})
+  let users = []
+  try { [users] = await pool.query('SELECT id, site_id FROM users WHERE id NOT IN (SELECT DISTINCT user_id FROM user_sites)') }
+  catch { return }
+  if (!users.length) return
+  let activeSites = []
+  try { const [s] = await pool.query('SELECT id FROM sites WHERE is_active = 1'); activeSites = s.map(x => x.id) } catch { activeSites = [] }
+  for (const u of users) {
+    const grants = u.site_id ? [u.site_id] : activeSites
+    for (const sid of grants) {
+      await pool.query('INSERT IGNORE INTO user_sites (user_id, site_id) VALUES (?, ?)', [u.id, sid]).catch(() => {})
+    }
+  }
+}
+
 export default function authRoutes(pools) {
   const r = Router()
   const db = () => pools['tex7275_Auth']
+  ensureUserSites(db()).catch(() => {})
+
+  // The list of site ids a user may access (empty array = no access).
+  const allowedSites = async (userId) => {
+    const [rows] = await db().query('SELECT site_id FROM user_sites WHERE user_id = ?', [userId])
+    return rows.map(r => r.site_id)
+  }
+  // Replace a user's grants. `siteIds` null/undefined => leave unchanged.
+  const setUserSites = async (userId, siteIds) => {
+    if (!Array.isArray(siteIds)) return
+    await db().query('DELETE FROM user_sites WHERE user_id = ?', [userId])
+    for (const sid of siteIds) {
+      const n = parseInt(sid, 10)
+      if (n > 0) await db().query('INSERT IGNORE INTO user_sites (user_id, site_id) VALUES (?, ?)', [userId, n]).catch(() => {})
+    }
+  }
 
   r.post('/auth/login', async (req, res) => {
     try {
@@ -25,6 +67,7 @@ export default function authRoutes(pools) {
       // App-level role vocabulary: 'admin' (full access) or 'viewer' (read-only).
       // The DB stores 'Admin'/'Standard'; Standard maps to the read-only viewer tier.
       const role = user.role === 'Admin' ? 'admin' : 'viewer'
+      const allowed_sites = await allowedSites(user.id)
       const payload = {
         id: user.id,
         name: user.display_name || user.full_name || user.email,
@@ -32,7 +75,8 @@ export default function authRoutes(pools) {
         role,
         plan: PLANS.includes(user.plan) ? user.plan : 'explorer',
         owner: user.display_name || user.full_name || '',
-        mustResetPassword: !!user.must_reset_password
+        mustResetPassword: !!user.must_reset_password,
+        allowed_sites,
       }
       const token = jwt.sign(payload, JWT_SECRET(), { expiresIn: JWT_EXPIRES() })
       const isProd = process.env.NODE_ENV === 'production'
@@ -60,6 +104,10 @@ export default function authRoutes(pools) {
       const where = site_id ? 'WHERE site_id = ?' : ''
       const params = site_id ? [site_id] : []
       const [users] = await db().query(`SELECT id, email, display_name, full_name, role, plan, must_reset_password, site_id, created_at FROM users ${where} ORDER BY created_at DESC`, params)
+      // Grants per user, in one query.
+      const [grantRows] = await db().query('SELECT user_id, site_id FROM user_sites')
+      const grants = {}
+      grantRows.forEach(g => { (grants[g.user_id] = grants[g.user_id] || []).push(g.site_id) })
       res.json(users.map(u => ({
         id: u.id,
         name: u.display_name || u.full_name || u.email,
@@ -68,7 +116,8 @@ export default function authRoutes(pools) {
         plan: PLANS.includes(u.plan) ? u.plan : 'explorer',
         owner: u.display_name || u.full_name || '',
         mustResetPassword: !!u.must_reset_password,
-        site_id: u.site_id
+        site_id: u.site_id,
+        site_ids: grants[u.id] || []
       })))
     } catch (err) {
       sendError(res, err)
@@ -82,15 +131,20 @@ export default function authRoutes(pools) {
     const role     = vEnum(req.body.role, ['admin', 'viewer', 'user']) ?? 'viewer'
     const plan     = vEnum(req.body.plan, PLANS) ?? 'explorer'
     const owner    = vStr(req.body.owner ?? req.body.name, 100)
-    const site_id  = req.body.site_id ? vInt(req.body.site_id, 1) : null
+    // site_ids: the new multi-site model. Fall back to a single legacy site_id.
+    const site_ids = Array.isArray(req.body.site_ids)
+      ? req.body.site_ids.map(n => parseInt(n, 10)).filter(n => n > 0)
+      : (req.body.site_id ? [vInt(req.body.site_id, 1)] : [])
+    const legacySite = site_ids.length === 1 ? site_ids[0] : null // keep the old column coherent
     if (!email || !password) return res.status(400).json({ error: 'Valid email and password required' })
     const pwErr = validatePassword(password)
     if (pwErr) return res.status(400).json({ error: pwErr })
     try {
       const hash = await bcrypt.hash(password, bcryptCost())
       const dbRole = role === 'admin' ? 'Admin' : 'Standard'
-      await db().query('INSERT INTO users (email, password_hash, display_name, full_name, role, plan, site_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [email, hash, name || owner || '', owner || name || '', dbRole, plan, site_id])
-      res.json({ ok: true })
+      const [result] = await db().query('INSERT INTO users (email, password_hash, display_name, full_name, role, plan, site_id) VALUES (?, ?, ?, ?, ?, ?, ?)', [email, hash, name || owner || '', owner || name || '', dbRole, plan, legacySite])
+      await setUserSites(result.insertId, site_ids)
+      res.json({ ok: true, id: result.insertId })
     } catch (err) {
       sendError(res, err)
     }
@@ -104,7 +158,13 @@ export default function authRoutes(pools) {
     const role     = vEnum(req.body.role, ['admin', 'viewer', 'user']) ?? 'viewer'
     const plan     = vEnum(req.body.plan, PLANS) ?? 'explorer'
     const owner    = vStr(req.body.owner ?? req.body.name, 100)
-    const site_id  = req.body.site_id !== undefined ? (req.body.site_id ? vInt(req.body.site_id, 1) : null) : undefined
+    // site_ids present => replace grants. Absent => leave grants unchanged.
+    const site_ids = Array.isArray(req.body.site_ids)
+      ? req.body.site_ids.map(n => parseInt(n, 10)).filter(n => n > 0)
+      : undefined
+    const site_id = site_ids !== undefined
+      ? (site_ids.length === 1 ? site_ids[0] : null)
+      : (req.body.site_id !== undefined ? (req.body.site_id ? vInt(req.body.site_id, 1) : null) : undefined)
     if (!email) return res.status(400).json({ error: 'Valid email required' })
     if (password) {
       const pwErr = validatePassword(password)
@@ -114,10 +174,11 @@ export default function authRoutes(pools) {
       const dbRole = role === 'admin' ? 'Admin' : 'Standard'
       if (password) {
         const hash = await bcrypt.hash(password, bcryptCost())
-        await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, password_hash=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, hash, site_id, id])
+        await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, password_hash=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, hash, site_id ?? null, id])
       } else {
-        await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, site_id, id])
+        await db().query('UPDATE users SET email=?, display_name=?, full_name=?, role=?, plan=?, site_id=? WHERE id=?', [email, name || owner || '', owner || name || '', dbRole, plan, site_id ?? null, id])
       }
+      await setUserSites(id, site_ids)
       res.json({ ok: true })
     } catch (err) {
       sendError(res, err)
@@ -127,6 +188,7 @@ export default function authRoutes(pools) {
   r.delete('/auth/users/:id', requireAdmin, async (req, res) => {
     try {
       await db().query('DELETE FROM users WHERE id = ?', [req.params.id])
+      await db().query('DELETE FROM user_sites WHERE user_id = ?', [req.params.id]).catch(() => {})
       res.json({ ok: true })
     } catch (err) {
       sendError(res, err)

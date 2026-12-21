@@ -22,10 +22,13 @@ import ContentManager from './pages/content/ContentManager'
 import AffiliateManager from './pages/content/AffiliateManager'
 import ArticleManager from './pages/content/ArticleManager'
 import NewsManager from './pages/content/NewsManager'
+import CardSparkyMetrics from './pages/CardSparkyMetrics'
 import SeoResearch from './pages/seo/SeoResearch'
 import SeoAuditChecklist from './pages/seo/SeoAuditChecklist'
 import AnalyticsDashboard from './pages/analytics/AnalyticsDashboard'
 import SiteSettings from './pages/manage/SiteSettings'
+import SiteTabMatrix from './pages/manage/SiteTabMatrix'
+import QRGPage from './pages/manage/QRGPage'
 import PlanRequests from './pages/manage/PlanRequests'
 import LogoSettings from './pages/manage/LogoSettings'
 import PPLeagues from './pages/pp/PPLeagues'
@@ -115,6 +118,7 @@ function AppContent() {
         <Route path="/content/news" element={<NewsManager />} />
         <Route path="/content/affiliates" element={<AffiliateManager />} />
         <Route path="/content/articles" element={<ArticleManager />} />
+        <Route path="/cardsparky/metrics" element={<CardSparkyMetrics />} />
         {/* Social */}
         <Route path="/social/accounts" element={<SocialMediaManager />} />
         <Route path="/social/posts" element={<SocialPostsManager />} />
@@ -150,6 +154,8 @@ function AppContent() {
         {/* Site Management */}
         <Route path="/manage/logo" element={<LogoSettings />} />
         <Route path="/manage/sites" element={<SiteSettings />} />
+        <Route path="/manage/tab-matrix" element={<SiteTabMatrix />} />
+        <Route path="/manage/qrg" element={<QRGPage />} />
         <Route path="/manage/plan-requests" element={<PlanRequests />} />
         <Route path="/manage/environment" element={<EnvironmentViewer />} />
         <Route path="/manage/users" element={<UserManagement />} />

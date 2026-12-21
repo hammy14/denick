@@ -1,6 +1,23 @@
 import { Router } from 'express'
+import net from 'net'
 import { vStr, vInt, requireAuth, requireAdmin, sendError } from './_helpers.js'
 import { logActivity } from './activity.js'
+
+// Is something listening on a local TCP port? Used to tell whether a site's
+// dev servers are running (only meaningful when the portal runs locally).
+function portOpen(port, host = '127.0.0.1', timeout = 800) {
+  return new Promise(resolve => {
+    if (!port) return resolve(false)
+    const socket = new net.Socket()
+    let settled = false
+    const done = v => { if (!settled) { settled = true; socket.destroy(); resolve(v) } }
+    socket.setTimeout(timeout)
+    socket.once('connect', () => done(true))
+    socket.once('timeout', () => done(false))
+    socket.once('error', () => done(false))
+    socket.connect(port, host)
+  })
+}
 
 // Fallback sites if the database table doesn't exist yet
 const FALLBACK_SITES = [
@@ -131,6 +148,72 @@ export default function sitesRoutes(pools) {
     }
   })
 
+  // Live status of each site's production domain. Checked server-side (the
+  // browser can't read cross-origin response codes) and cached briefly so
+  // repeated page loads don't re-ping every domain. Returns a map keyed by
+  // site id: { [id]: { id, domain, live, code } }.
+  let statusCache = { data: null, exp: 0 }
+  const STATUS_TTL_MS = 60 * 1000
+  const probe = async (domain) => {
+    const url = `https://${domain}/`
+    try {
+      const resp = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(7000) })
+      return { live: resp.ok, code: resp.status }
+    } catch {
+      return { live: false, code: 0 }
+    }
+  }
+  r.get('/sites/status', async (req, res) => {
+    const now = Date.now()
+    if (statusCache.data && statusCache.exp > now) return res.json(statusCache.data)
+    try {
+      let rows
+      try { [rows] = await getAuthPool().query('SELECT id, domain FROM sites ORDER BY id') }
+      catch { rows = FALLBACK_SITES.map(s => ({ id: s.id, domain: s.domain })) }
+      const results = await Promise.all(rows.map(async s => {
+        const r = s.domain ? await probe(s.domain) : { live: false, code: 0 }
+        return { id: s.id, domain: s.domain || '', ...r }
+      }))
+      const data = results.reduce((m, r) => { m[r.id] = r; return m }, {})
+      statusCache = { data, exp: now + STATUS_TTL_MS }
+      res.json(data)
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Operational status for every site: local dev-server liveness (TCP port
+  // open) + production domain reachability. Local checks only mean something
+  // when the portal itself runs on the same machine as the sites (dev); on the
+  // VPS they just reflect the VPS's own ports, so the UI hides them there.
+  let opsCache = { data: null, exp: 0 }
+  const OPS_TTL_MS = 12 * 1000
+  r.get('/sites/ops-status', async (req, res) => {
+    const now = Date.now()
+    if (opsCache.data && opsCache.exp > now) return res.json(opsCache.data)
+    try {
+      let rows
+      try { [rows] = await getAuthPool().query('SELECT id, name, domain, frontend_port, backend_port, local_port FROM sites ORDER BY id') }
+      catch { rows = FALLBACK_SITES.map(s => ({ id: s.id, name: s.name, domain: s.domain, frontend_port: s.frontend_port, backend_port: s.backend_port, local_port: s.local_port })) }
+      const out = {}
+      await Promise.all(rows.map(async s => {
+        const fePort = s.frontend_port || s.local_port || null
+        const [feUp, beUp, prod] = await Promise.all([
+          portOpen(fePort),
+          portOpen(s.backend_port),
+          s.domain ? probe(s.domain) : { live: false, code: 0 },
+        ])
+        out[s.id] = {
+          id: s.id,
+          name: s.name,
+          domain: s.domain || '',
+          local: { frontend: { port: fePort, up: feUp }, backend: { port: s.backend_port || null, up: beUp } },
+          prod,
+        }
+      }))
+      opsCache = { data: out, exp: now + OPS_TTL_MS }
+      res.json(out)
+    } catch (err) { sendError(res, err) }
+  })
+
   // Create a site
   r.post('/sites', requireAdmin, async (req, res) => {
     const name = vStr(req.body.name, 100, true)
@@ -224,17 +307,21 @@ export default function sitesRoutes(pools) {
       const [sites] = await getAuthPool().query('SELECT * FROM sites WHERE id = ?', [siteId])
       if (!sites.length) return res.status(404).json({ error: 'Site not found' })
       
-      const site = sites[0]
-      const nodeVersion = process.version
-      const environment = process.env.NODE_ENV || 'development'
-      
+      const site = withCaps(sites[0])
+      const caps = site.capabilities || {}
+      const on = v => v === true || v === 1
+      const fePort = site.frontend_port || site.local_port || null
+      const bePort = site.backend_port || null
+      const feDir = site.frontend_dir ? `${site.directory}/${site.frontend_dir}` : site.directory
+      const beDir = site.backend_dir ? `${site.directory}/${site.backend_dir}` : site.directory
+
       // Build environment response
       const envData = {
         apiUrls: {
           'Admin Portal': `http://localhost:${site.local_port}`,
-          'Backend API': `http://localhost:${site.backend_port || 'N/A'}`,
-          'Frontend': `http://localhost:${site.frontend_port || 'N/A'}`,
-          'Production Domain': site.domain || 'Not configured',
+          'Backend API': bePort ? `http://localhost:${bePort}` : 'N/A',
+          'Frontend': fePort ? `http://localhost:${fePort}` : 'N/A',
+          'Production Domain': site.domain ? `https://${site.domain}` : 'Not configured',
         },
         database: {
           'Database Name': site.db_name || 'Not configured',
@@ -242,29 +329,48 @@ export default function sitesRoutes(pools) {
           'Port': process.env.DB_PORT || '3306',
           'Prefix': site.db_prefix || 'None',
         },
+        // Real per-site module capabilities (not hardcoded). Always-on modules
+        // are listed as enabled for every site; the rest come from the site's
+        // capability flags.
         featureFlags: {
-          'Terminal Monitoring': true,
-          'Content Management': true,
-          'Social Media Integration': true,
-          'SEO Tools': true,
-          'Analytics': true,
-          'Project Tracking': true,
+          'Projects': true,
+          'Terminal Operations': true,
+          'Content': on(caps.content) || caps.content === undefined,
+          'Social Media': on(caps.social) || caps.social === undefined,
+          'SEO': on(caps.seo) || caps.seo === undefined,
+          'Analytics': on(caps.analytics) || caps.analytics === undefined,
+          'Monitoring': on(caps.monitoring) || caps.monitoring === undefined,
+          'Soccer Beacon': on(caps.soccer),
         },
-        variables: {
-          'NODE_ENV': environment,
-          'API_BASE': process.env.API_BASE || 'http://localhost:3001',
-          'LOG_LEVEL': process.env.LOG_LEVEL || 'info',
-          'CORS_ORIGIN': process.env.CORS_ORIGIN || '*',
+        // Local development orchestration for this site, pulled from its record.
+        // Gives the actual commands/paths to run it locally.
+        localOps: {
+          directory: site.directory || '',
+          frontend: {
+            port: fePort,
+            command: site.frontend_command || '',
+            dir: feDir || '',
+            url: fePort ? `http://localhost:${fePort}` : '',
+            startCommand: site.frontend_command ? `cd ${feDir} && ${site.frontend_command}` : '',
+          },
+          backend: {
+            port: bePort,
+            command: site.backend_command || '',
+            dir: beDir || '',
+            startCommand: site.backend_command ? `cd ${beDir} && ${site.backend_command}` : '',
+          },
         },
-        serverInfo: {
-          'Node Version': nodeVersion,
-          'Environment': environment,
+        // Runtime of the Denick portal process itself (NOT the selected site) —
+        // labelled as such so it isn't mistaken for per-site data.
+        portalRuntime: {
+          'NODE_ENV': process.env.NODE_ENV || 'development',
+          'Node Version': process.version,
           'Platform': process.platform,
-          'Uptime': `${Math.floor(process.uptime() / 60)} minutes`,
-          'Memory Usage': `${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)} MB`,
+          'Portal Uptime': `${Math.floor(process.uptime() / 60)} minutes`,
+          'Portal Memory': `${Math.round(process.memoryUsage().heapUsed / 1024 / 1024)} MB`,
         },
       }
-      
+
       res.json(envData)
     } catch (err) { sendError(res, err) }
   })
