@@ -1,8 +1,13 @@
 import { Router } from 'express'
+import { requireAuth } from './_helpers.js'
 
 export default function soccerBeaconRoutes(pools) {
   const r = Router()
-  const db = () => pools['PitchPassport']
+  // Live SoccerBeacon database (migrated off the legacy PitchPassport DB).
+  const db = () => pools['tex7275_SoccerBeacon']
+  // All SoccerBeacon management endpoints are admin-only; the public site reads
+  // through its own API, not these /pp/* routes.
+  r.use('/pp', requireAuth)
 
   // ── Leagues ──────────────────────────────────────────────────────────────────
   r.get('/pp/leagues', async (req, res) => {

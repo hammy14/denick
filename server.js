@@ -191,7 +191,7 @@ const DB_LIST = process.env.DB_NAMES.split(',').map(s => s.trim()).filter(Boolea
 
 // Databases some route modules require even if they are omitted from DB_NAMES.
 // (The schema exists on the server; it just was not listed.)
-const EXTRA_DBS = ['tex7275_Content']
+const EXTRA_DBS = ['tex7275_Content', 'tex7275_SoccerBeacon']
 for (const db of EXTRA_DBS) {
   if (!DB_LIST.includes(db)) DB_LIST.push(db)
 }
@@ -223,7 +223,7 @@ const TOTAL_CONN_BUDGET = DB_LIST.reduce((sum, db) => sum + connLimitFor(db), 0)
 
 // Backward-compatible aliases for legacy/incorrect pool keys still referenced by
 // some route modules, so they resolve to the correct, configured pool.
-const POOL_ALIASES = { 'tex7275_MTG': 'tex7275_Magic' }
+const POOL_ALIASES = { 'tex7275_MTG': 'tex7275_Magic', 'PitchPassport': 'tex7275_SoccerBeacon' }
 for (const [alias, target] of Object.entries(POOL_ALIASES)) {
   if (!pools[alias] && pools[target]) pools[alias] = pools[target]
 }
