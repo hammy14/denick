@@ -63,24 +63,24 @@ export default function soccerBeaconRoutes(pools) {
   })
 
   r.post('/pp/teams', async (req, res) => {
-    const { league_id, name, city, stadium, founded_year, logo_url, description } = req.body
+    const { league_id, name, city, stadium, manager, founded_year, logo_url, description } = req.body
     if (!name || !league_id) return res.status(400).json({ error: 'Name and league required' })
     try {
       const [result] = await db().query(
-        'INSERT INTO teams (league_id, name, city, stadium, founded_year, logo_url, description) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [league_id, name, city || null, stadium || null, founded_year || null, logo_url || null, description || null]
+        'INSERT INTO teams (league_id, name, city, stadium, manager, founded_year, logo_url, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [league_id, name, city || null, stadium || null, manager || null, founded_year || null, logo_url || null, description || null]
       )
       res.json({ ok: true, id: result.insertId })
     } catch (err) { res.status(500).json({ error: err.message }) }
   })
 
   r.put('/pp/teams/:id', async (req, res) => {
-    const { league_id, name, city, stadium, founded_year, logo_url, description } = req.body
+    const { league_id, name, city, stadium, manager, founded_year, logo_url, description } = req.body
     if (!name || !league_id) return res.status(400).json({ error: 'Name and league required' })
     try {
       await db().query(
-        'UPDATE teams SET league_id=?, name=?, city=?, stadium=?, founded_year=?, logo_url=?, description=? WHERE id=?',
-        [league_id, name, city || null, stadium || null, founded_year || null, logo_url || null, description || null, req.params.id]
+        'UPDATE teams SET league_id=?, name=?, city=?, stadium=?, manager=?, founded_year=?, logo_url=?, description=? WHERE id=?',
+        [league_id, name, city || null, stadium || null, manager || null, founded_year || null, logo_url || null, description || null, req.params.id]
       )
       res.json({ ok: true })
     } catch (err) { res.status(500).json({ error: err.message }) }

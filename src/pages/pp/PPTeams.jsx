@@ -5,7 +5,7 @@ import { useToast } from '../../components/Toast'
 import ConfirmDialog from '../../components/ConfirmDialog'
 
 const API = `${API_BASE}/api/pp`
-const EMPTY = { id: null, league_id: '', name: '', city: '', stadium: '', founded_year: '', logo_url: '', description: '' }
+const EMPTY = { id: null, league_id: '', name: '', city: '', stadium: '', manager: '', founded_year: '', logo_url: '', description: '' }
 
 export default function PPTeams() {
   const [teams, setTeams] = useState([])
@@ -93,6 +93,7 @@ export default function PPTeams() {
               <F label="Name *" k="name" />
               <F label="City" k="city" />
               <F label="Stadium" k="stadium" />
+              <F label="Manager" k="manager" />
               <F label="Founded Year" k="founded_year" type="number" />
               <F label="Logo URL" k="logo_url" />
               <F label="Description" k="description" />
