@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terminal Operations — Review &amp; Findings</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 9px 0 3px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 19%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .soon { color: #b4480b; font-weight: 700; }
+  .bad { color: #b4140b; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Terminal Operations — Review &amp; Findings</h1>
+<p class="sub">Denick admin portal · review of all 9 "Terminal Operations" sub-tabs · frontend <code>src/pages/terminal/*.jsx</code> traced against backend <code>routes/terminalOps.js</code> (mounted at <code>/api</code> in <code>server.js:289</code>). Routing confirmed in <code>src/App.jsx:138–146</code>; nav in <code>src/config/nav.js:56–65</code>.</p>
+
+<h2>At a glance</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Sub-tab (path)</th>
+      <th>Component</th>
+      <th>Data source</th>
+      <th>Status</th>
+      <th>Headline finding</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Health Dashboard<br><code>/terminal/health</code></td>
+      <td><code>TerminalHealth.jsx</code></td>
+      <td class="bad">Hardcoded mock</td>
+      <td class="bad">Broken</td>
+      <td>No API call at all; renders a static <code>mockDataBySite</code> object. No <code>/terminal/health</code> endpoint exists in the backend.</td>
+    </tr>
+    <tr>
+      <td>Terminal Control<br><code>/terminal/control</code></td>
+      <td><code>TerminalControl.jsx</code></td>
+      <td class="ok">Real DB</td>
+      <td class="soon">Works (simulated actions)</td>
+      <td>All 5 endpoints exist. Start/stop/restart only flip a DB <code>status</code> column — no real process is controlled.</td>
+    </tr>
+    <tr>
+      <td>Alerts &amp; Notifications<br><code>/terminal/alerts</code></td>
+      <td><code>TerminalAlerts.jsx</code></td>
+      <td class="ok">Real DB</td>
+      <td class="ok">Works</td>
+      <td>All 5 endpoints exist. Usually empty: no automated producer beyond error-log ingestion and restore events.</td>
+    </tr>
+    <tr>
+      <td>System Logs<br><code>/terminal/logs</code></td>
+      <td><code>TerminalLogs.jsx</code></td>
+      <td class="ok">Real DB</td>
+      <td class="ok">Works</td>
+      <td>All 3 endpoints exist. Sparse: <code>terminal_logs</code> is only written by control/backup operations; no app-wide log pipeline.</td>
+    </tr>
+    <tr>
+      <td>Performance Metrics<br><code>/terminal/performance</code></td>
+      <td><code>TerminalPerformance.jsx</code></td>
+      <td class="soon">Real DB + host <code>os</code></td>
+      <td class="soon">Works (no collector)</td>
+      <td>Endpoints exist. <code>terminal_metrics</code> has no automatic collector, so percentiles/trends/anomalies stay empty. <code>os.*</code> stats are host-wide on shared hosting.</td>
+    </tr>
+    <tr>
+      <td>Backup Status<br><code>/terminal/backup</code></td>
+      <td><code>TerminalBackup.jsx</code></td>
+      <td class="soon">Real DB</td>
+      <td class="soon">Works (simulated backups)</td>
+      <td>Endpoints exist, but a backup is faked: a <code>setTimeout</code> marks it complete with a hardcoded 45GB/2GB size. Restore/verify do not touch real data.</td>
+    </tr>
+    <tr>
+      <td>Configuration<br><code>/terminal/config</code></td>
+      <td><code>TerminalConfig.jsx</code></td>
+      <td class="ok">Real DB</td>
+      <td class="ok">Works</td>
+      <td>GET/PUT/audit/drift/reset all exist and persist to <code>terminal_config</code>. Backend <code>/config/validate</code> exists but UI never calls it.</td>
+    </tr>
+    <tr>
+      <td>Runbooks<br><code>/terminal/runbooks</code></td>
+      <td><code>TerminalRunbooks.jsx</code></td>
+      <td class="ok">Real DB</td>
+      <td class="bad">Partial — search broken</td>
+      <td>List/create/view/delete work. <code>/runbooks/search</code> is shadowed by <code>/runbooks/:id</code> (registered first), so search never runs.</td>
+    </tr>
+    <tr>
+      <td>Database Monitor<br><code>/terminal/database</code></td>
+      <td><code>TerminalDatabase.jsx</code></td>
+      <td class="ok">Real DB + pool internals</td>
+      <td class="ok">Works</td>
+      <td>All 5 endpoints exist and query live pool stats, <code>SHOW GLOBAL STATUS</code>, <code>information_schema</code>. Depends on undocumented mysql2 internals.</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">Cross-cutting note: every page except Health reads/writes real tables that <code>ensureTables()</code> creates on boot, but most tables (<code>terminal_metrics</code>, <code>terminal_logs</code>, <code>terminal_alerts</code>, <code>security_events</code>, <code>terminal_instances</code>) have no automated producer. Ingestion endpoints exist (<code>POST /terminal/logs</code>, <code>POST /terminal/performance/record</code>) but nothing in the app calls them, so most pages render empty states until data is inserted manually. One orphan file: <code>TerminalHealthDashboard.jsx</code> exists but is never imported or routed (dead code).</p>
+
+<h2>Health Dashboard — <code>/terminal/health</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Shows per-terminal health cards (CPU, memory, disk, response time, uptime, process count) with Healthy/Warning/Critical summary tiles, a refresh-interval selector, and a manual refresh button.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="bad">No — not real.</span> <code>fetchTerminalHealth()</code> returns a hardcoded <code>mockDataBySite</code> object keyed by site id (<code>TerminalHealth.jsx:30–330</code>). The code comment itself says "Mock data - replace with actual API call". There is <span class="bad">no <code>/terminal/health</code> endpoint</span> anywhere in <code>routes/terminalOps.js</code>. The refresh button and interval re-run the same static object, so values never change.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li><span class="bad">Entirely fabricated data</span> presented as "Real-time monitoring" — misleading to operators.</li>
+    <li>Refresh interval timer and "Refresh Now" do nothing observable (same mock every call).</li>
+    <li>Sibling file <code>TerminalHealthDashboard.jsx</code> is never routed (<code>App.jsx</code> imports <code>TerminalHealth</code> only) — orphaned/dead code and a likely source of confusion.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Add a real <code>GET /terminal/health</code> endpoint that derives status from <code>terminal_instances</code> + latest <code>terminal_metrics</code>, and wire the page to it via <code>authFetch</code> like the other tabs.</li>
+    <li>Reconcile against the live <code>GET /terminal/database/status</code> / <code>os</code> stats already available instead of fixed numbers.</li>
+    <li>Delete or merge the unused <code>TerminalHealthDashboard.jsx</code>.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Card layout is clean and consistent with the other tabs. All styling is inline; could move to <code>Terminal.css</code>. The CPU/memory/disk bar color uses <code>getHealthStatus()</code> evaluated per-metric with the other two args zeroed — correct but non-obvious.</td></tr>
+</table>
+</div>
+
+<h2>Terminal Control — <code>/terminal/control</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Lists registered terminal instances per site, with per-terminal Start/Stop/Restart buttons, bulk Start All / Stop All, Rolling Restart (all behind a confirm dialog), running/stopped/total tiles, and a recent-operations feed.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="ok">Yes, endpoints resolve.</span> Calls <code>GET /terminal/instances</code> (<code>:438</code>), <code>GET /terminal/operations</code> (<code>:574</code>), <code>PUT /terminal/instances/:id/action</code> (<code>:465</code>), <code>POST /terminal/instances/bulk-action</code> (<code>:515</code>), <code>POST /terminal/instances/rolling-restart</code> (<code>:541</code>) — all present.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li><span class="soon">Actions are simulated.</span> <code>/instances/:id/action</code> only runs <code>UPDATE terminal_instances SET status=...</code> and inserts operation/log rows — no OS process is started or stopped. Operators may believe they restarted a live service when nothing happened.</li>
+    <li>Empty by default: no instances exist until an admin inserts them via <code>POST /terminal/instances</code> (the empty state says "Add terminals using the API").</li>
+    <li>Optimistic update sets <code>last_restart</code> client-side even for a <code>stop</code> response that carries no restart time.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Either implement real process control (PM2/systemd/pm-hub API) or label the status clearly as "recorded state" so the simulation is not mistaken for live control.</li>
+    <li>Add a UI to register/edit/delete instances instead of requiring raw API calls.</li>
+    <li>Surface failed operations from the operations feed (statuses already distinguish completed/failed).</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Good: confirm dialog, disabled/opacity states on in-flight actions. Modal is a fixed full-screen overlay with no Escape/backdrop-click dismissal.</td></tr>
+</table>
+</div>
+
+<h2>Alerts &amp; Notifications — <code>/terminal/alerts</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Lists system alerts (critical/warning/info) with acknowledge, plus a toggleable security panel showing a severity summary and unresolved security events with a Resolve action.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="ok">Yes.</span> <code>GET /terminal/alerts</code> (<code>:1164</code>), <code>GET /terminal/security/summary</code> (<code>:774</code>), <code>GET /terminal/security/events</code> (<code>:712</code>), <code>PUT /terminal/alerts/:id/acknowledge</code> (<code>:1183</code>), <code>PUT /terminal/security/events/:id/resolve</code> (<code>:762</code>) all exist and run real queries.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li>Usually empty: <code>terminal_alerts</code> is only populated by error-level log ingestion (<code>POST /terminal/logs</code>, auto-alert branch) and by restore events; <code>security_events</code> has an ingest endpoint but no automated detector feeds it.</li>
+    <li>The header title says "Alerts &amp; Security Monitoring" while the nav label is "Alerts &amp; Notifications" — minor inconsistency.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Wire a real security-event source (failed-login/brute-force hooks from <code>auth.js</code>, SSL-expiry/rate-limit detectors) so the panel reflects actual threats.</li>
+    <li>Add pagination/time filters; the query is capped at 100 rows with no paging.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Clear severity color coding and left-border accents. Acknowledge/resolve optimistically remove items from the list, which is responsive.</td></tr>
+</table>
+</div>
+
+<h2>System Logs — <code>/terminal/logs</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Paginated log viewer with free-text search, level filter, a 24h level-count stats bar, and JSON export of the last 7 days.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="ok">Yes.</span> <code>GET /terminal/logs</code> (<code>:210</code>), <code>GET /terminal/logs/stats</code> (<code>:277</code>), <code>GET /terminal/logs/export</code> (<code>:307</code>) all exist. Export sets <code>Content-Disposition: attachment</code> and the client downloads the blob.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li>Sparse data: <code>terminal_logs</code> is only written by terminal control/backup operations; there is no general application-logging pipeline into this table, so most entries are operational breadcrumbs.</li>
+    <li>Search input triggers a fetch on submit, but <code>searchTerm</code> is also in the <code>fetchLogs</code> dependency list, so typing can cause effect-driven refetches in addition to the explicit submit — redundant calls.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Route real app/server logs (or <code>logger.js</code> output) into <code>terminal_logs</code> so this view is useful.</li>
+    <li>Add date-range filtering and a terminal filter (backend already supports <code>terminalId</code>).</li>
+    <li>Debounce search or drop the explicit submit to avoid double-fetching.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Compact monospace log lines with level coloring; pagination only shows when needed. Good.</td></tr>
+</table>
+</div>
+
+<h2>Performance Metrics — <code>/terminal/performance</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Shows response-time percentiles (P50/P95/P99), live CPU/memory/uptime tiles, an hourly CPU trend bar chart, a per-terminal breakdown, and an anomalies list; auto-refreshes every 60s.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="soon">Partially.</span> <code>GET /terminal/performance</code> (<code>:327</code>), <code>/performance/trends</code> (<code>:395</code>), <code>/performance/anomalies</code> (<code>:414</code>) all exist. Percentiles, trends, per-terminal and anomalies all derive from <code>terminal_metrics</code>, which has <span class="soon">no automatic collector</span> — only a <code>POST /terminal/performance/record</code> endpoint that the UI never calls — so those sections stay empty in practice.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li>The CPU/memory/uptime tiles come from Node <code>os.loadavg()</code>/<code>os.freemem()</code> on the host. On shared hosting these reflect the whole node, not this app — potentially misleading.</li>
+    <li>Trend bars use the raw average CPU value as a pixel height (e.g. 30% &rarr; 30px), not a scaled chart — crude and unlabeled on the y-axis.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Add a scheduled collector (cron/interval) that writes <code>terminal_metrics</code> so percentiles/trends/anomalies populate.</li>
+    <li>Clarify that system stats are host-level, or scope them per-process.</li>
+    <li>Replace the hand-rolled bar chart with a proper scaled chart and axis labels.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Tiles and legend are tidy. Empty state only shows when <code>perfData</code> is null, not when sub-sections are individually empty.</td></tr>
+</table>
+</div>
+
+<h2>Backup Status — <code>/terminal/backup</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Shows backup schedule summary (count, total size, retention, cadence) and backup history; lets you trigger Incremental/Full backups and Verify/Restore individual backups.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="soon">Endpoints resolve, but backups are faked.</span> <code>GET /terminal/backups</code> (<code>:593</code>), <code>/backups/schedule</code> (<code>:679</code>), <code>POST /terminal/backups</code> (<code>:609</code>), <code>/backups/:id/verify</code> (<code>:642</code>), <code>/backups/:id/restore</code> (<code>:653</code>) all exist.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li><span class="bad">No real backup is taken.</span> <code>POST /terminal/backups</code> inserts a "running" row, then a <code>setTimeout(…, 2000)</code> flips it to "completed" with a <span class="bad">hardcoded size</span> (<code>48000000000</code> full / <code>2200000000</code> incremental). "Simulate backup completion" is in the code comment.</li>
+    <li>Restore only writes a log + alert and returns success; it performs <span class="bad">no actual restore</span>. This is dangerous DR theater — a user may trust a recovery path that does not exist.</li>
+    <li>Verify flips status to "verified" without checking anything.</li>
+    <li><code>retentionDays</code> and schedule text are hardcoded in the schedule endpoint, not read from <code>terminal_config</code>.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Implement real <code>mysqldump</code>/storage-backed backups, checksum verification, and a gated restore — or clearly mark the feature as a non-functional demo until then.</li>
+    <li>Drive retention/schedule from the Configuration tab values rather than constants.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Reasonable history list with status colors and lock icon for encryption flag. Restore uses a native <code>confirm()</code>; consider the in-app modal pattern used by Terminal Control.</td></tr>
+</table>
+</div>
+
+<h2>Configuration — <code>/terminal/config</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Edits monitoring/backup/automation settings (thresholds, intervals, schedule, retention, auto-restart) with Save/Reset, a version-controlled audit log, and a cross-site drift warning.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="ok">Yes.</span> <code>GET /terminal/config</code> (<code>:1004</code>), <code>PUT /terminal/config</code> (<code>:1024</code>), <code>/config/audit</code> (<code>:1067</code>), <code>/config/reset</code> (<code>:1108</code>), <code>/config/drift</code> (<code>:1136</code>) all exist and persist to <code>terminal_config</code>/<code>config_audit</code>.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li>A backend <code>POST /terminal/config/validate</code> (<code>:1078</code>) exists but the UI never calls it, so invalid values are saved without pre-validation.</li>
+    <li>Saved config values are not actually consumed by any monitoring loop (no collector/auto-restart worker reads them), so settings are stored but currently inert.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Call <code>/config/validate</code> before save and show field errors.</li>
+    <li>Make thresholds/schedule actually drive alerting, backups, and auto-restart.</li>
+    <li>Show which site(s) differ when drift is detected (data is already returned in <code>drift[].sites</code>).</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Grouped sections, inline help text, save/drift banners — the most polished tab. Good.</td></tr>
+</table>
+</div>
+
+<h2>Runbooks — <code>/terminal/runbooks</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Operational documentation: list by category, quick-filter chips, create (title/category/content), view detail, and delete. Includes a search box.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="soon">Mostly — but search is broken.</span> <code>GET /terminal/runbooks</code> (<code>:908</code>), <code>GET /terminal/runbooks/:id</code> (<code>:927</code>), <code>POST</code> (<code>:941</code>), <code>DELETE</code> (<code>:975</code>) work. <span class="bad">Search is non-functional.</span></td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li><span class="bad">Express route-ordering bug.</span> <code>/terminal/runbooks/search</code> is registered at <code>:984</code>, after <code>/terminal/runbooks/:id</code> at <code>:927</code>. A GET to <code>/runbooks/search</code> matches <code>:id</code> first; <code>vInt('search', 1, 999999)</code> returns <code>1</code> (NaN &rarr; min), so it fetches runbook #1 and returns <code>{ runbook }</code>. The UI reads <code>data.results</code> (undefined) and calls <code>setRunbooks(undefined)</code>, emptying/breaking the list. The search handler is never reached.</li>
+    <li>A <code>PUT /terminal/runbooks/:id</code> edit endpoint (<code>:958</code>) exists but there is no UI to edit an existing runbook (only create/view/delete).</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Move the <code>/runbooks/search</code> route above <code>/runbooks/:id</code> (or constrain <code>:id</code> to <code>\d+</code>) to fix search.</li>
+    <li>Add an edit view backed by the existing PUT endpoint; render markdown instead of raw <code>pre-wrap</code> text.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Clean list/detail toggle, category icons and chips. Nav label is "Runbooks" while the page header reads "Documentation &amp; Runbooks" — minor mismatch.</td></tr>
+</table>
+</div>
+
+<h2>Database Monitor — <code>/terminal/database</code></h2>
+<div class="grp">
+<table>
+  <tr><td class="k">What it does</td><td>Shows connection-pool stats per database, global DB status (threads, slow queries), database sizes, and slow/long-running queries; supports a manual metrics snapshot. Auto-refreshes every 30s.</td></tr>
+  <tr><td class="k">Does it work?</td><td><span class="ok">Yes — the most "real" tab.</span> <code>GET /terminal/database/metrics</code> (<code>:799</code>), <code>/status</code> (<code>:874</code>), <code>/sizes</code> (<code>:889</code>), <code>/slow-queries</code> (<code>:846</code>), <code>POST /database/metrics/record</code> (<code>:824</code>) all exist and run live queries (<code>SHOW GLOBAL STATUS</code>, <code>information_schema.tables</code>, <code>SHOW PROCESSLIST</code>).</td></tr>
+  <tr><td class="k">Bugs / issues</td><td><ul>
+    <li>Pool stats read undocumented mysql2 internals (<code>_allConnections</code>, <code>_freeConnections</code>, <code>_connectionQueue</code>) — brittle; could break on a driver upgrade. The <code>limit</code> is <code>DB_CONN_LIMIT</code> or a default of <code>2</code>.</li>
+    <li>Slow queries fall back to <code>SHOW PROCESSLIST</code> filtered by <code>Time &gt; 2</code> because <code>mysql.slow_log</code> and <code>SHOW GLOBAL STATUS</code> are commonly restricted on shared hosting — the status tiles may silently stay empty there.</li>
+    <li>The size-bar width formula <code>(size/total)*100*poolStats.length</code> multiplies by the database count, producing values that routinely exceed 100% (clamped) — misleading proportions.</li>
+  </ul></td></tr>
+  <tr><td class="k">Enhancements</td><td><ul>
+    <li>Expose a supported pool-metrics API instead of private fields.</li>
+    <li>Fix the size-bar math to a true percentage of the largest/total database.</li>
+    <li>Schedule <code>metrics/record</code> so historical <code>db_metrics</code> accrue for trends.</li>
+  </ul></td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Clear tables and health dots; monospace DB names with the <code>tex7275_</code> prefix stripped. Solid.</td></tr>
+</table>
+</div>
+
+<h2>Proposed follow-up fixes</h2>
+<p class="muted">Proposals for approval only — not implemented. Severity reflects operator risk (misleading data or a broken feature) over cosmetics.</p>
+<table>
+  <thead>
+    <tr><th>#</th><th>Severity</th><th>Tab</th><th>Proposed fix</th><th>Where</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td class="bad">Critical</td><td>Backup Status</td><td>Replace simulated backup/restore with a real implementation, or clearly mark the feature non-functional. Restore currently returns success while doing nothing — a false disaster-recovery guarantee.</td><td><code>terminalOps.js:609–676</code></td></tr>
+    <tr><td>2</td><td class="bad">High</td><td>Health Dashboard</td><td>Build a real <code>GET /terminal/health</code> endpoint and replace the hardcoded <code>mockDataBySite</code> with a live fetch. Data shown as "real-time" is fabricated.</td><td><code>TerminalHealth.jsx:30–330</code></td></tr>
+    <tr><td>3</td><td class="bad">High</td><td>Runbooks</td><td>Fix the route-ordering bug so search works: register <code>/runbooks/search</code> before <code>/runbooks/:id</code> (or restrict <code>:id</code> to numeric).</td><td><code>terminalOps.js:927</code> vs <code>:984</code></td></tr>
+    <tr><td>4</td><td class="soon">Medium</td><td>Terminal Control</td><td>Implement real process control or relabel status as "recorded state" so simulated start/stop/restart is not mistaken for live action.</td><td><code>terminalOps.js:465–572</code></td></tr>
+    <tr><td>5</td><td class="soon">Medium</td><td>Performance</td><td>Add a scheduled metrics collector feeding <code>terminal_metrics</code>; clarify that <code>os.*</code> tiles are host-wide.</td><td><code>terminalOps.js:327–437</code></td></tr>
+    <tr><td>6</td><td class="soon">Medium</td><td>Config / Alerts / Logs</td><td>Wire saved config thresholds, security-event detection, and an app-log pipeline into the real tables so these tabs reflect actual activity instead of empty/manual data.</td><td><code>terminalOps.js</code> ingestion endpoints</td></tr>
+    <tr><td>7</td><td class="muted">Low</td><td>Database Monitor</td><td>Fix the size-bar percentage math and stop reading private mysql2 pool fields.</td><td><code>TerminalDatabase.jsx</code> size bar; <code>terminalOps.js:799–823</code></td></tr>
+    <tr><td>8</td><td class="muted">Low</td><td>Config</td><td>Call <code>POST /terminal/config/validate</code> from the UI before saving.</td><td><code>terminalOps.js:1078</code></td></tr>
+    <tr><td>9</td><td class="muted">Low</td><td>Runbooks</td><td>Add an edit UI backed by the existing <code>PUT /runbooks/:id</code>; render content as markdown.</td><td><code>terminalOps.js:958</code></td></tr>
+    <tr><td>10</td><td class="muted">Low</td><td>Health / general</td><td>Delete the orphaned <code>TerminalHealthDashboard.jsx</code> and reconcile nav labels vs page titles (Alerts, Runbooks).</td><td><code>src/pages/terminal/</code></td></tr>
+  </tbody>
+</table>
+
+<p class="foot">Denick admin portal · Terminal Operations Review · 12/24/2026 · task #2554, project #125. Source of truth is the code (src/pages/terminal/, routes/terminalOps.js). Findings are proposals pending approval.</p>
+
+</body>
+</html>

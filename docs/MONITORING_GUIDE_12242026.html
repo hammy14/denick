@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monitoring — How It Works &amp; What's Needed</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 9px 0 3px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 19%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .soon { color: #b4480b; font-weight: 700; }
+  .bad { color: #b4140b; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Monitoring — How It Works &amp; What's Needed</h1>
+<p class="sub">Denick admin portal · Vite React + Express on a GoDaddy VPS (pm2 + nginx) with a shared GoDaddy/cPanel MySQL (<code>tex7275_</code> account) · the 4 <code>MONITORING</code> sub-tabs (<code>src/config/nav.js</code>, routed in <code>src/App.jsx:128–131</code>). This guide explains what each tab does, how it actually works in the code, and whether it earns its place given the hosting reality. Companion to <code>MONITORING_REVIEW_12242026.html</code> (task #2555); verdicts are recommendations, not changes.</p>
+
+<h2>At a glance</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Sub-tab</th>
+      <th>Route / page</th>
+      <th>What it monitors</th>
+      <th>Data source</th>
+      <th>Needed on GoDaddy?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>System Metrics</td>
+      <td><code>/monitoring/system</code><br><code>SystemMetrics.jsx</code></td>
+      <td>The Denick portal's own Node backend — request counts, 5xx/4xx, latency, heap</td>
+      <td><span class="ok">Live, real</span> (in-memory, this process only)</td>
+      <td><span class="soon">Depends</span> — keep as a portal-API diagnostic, with caveats</td>
+    </tr>
+    <tr>
+      <td>Rank Tracking</td>
+      <td><code>/monitoring/rank-tracking</code><br><code>RankTracking.jsx</code></td>
+      <td>Keyword SERP ranks per site</td>
+      <td><span class="muted">Manual entry</span> → cPanel MySQL</td>
+      <td><span class="soon">Depends</span> — only if hand-logged; better to wait for GSC (#2164)</td>
+    </tr>
+    <tr>
+      <td>Search Console</td>
+      <td><code>/monitoring/search-console</code><br><code>SearchConsole.jsx</code></td>
+      <td>Search impressions, clicks, CTR, position, indexing per site</td>
+      <td><span class="muted">Manual entry</span> → cPanel MySQL; <b>not</b> wired to live GSC</td>
+      <td><span class="soon">Hold for GSC (#2164)</span></td>
+    </tr>
+    <tr>
+      <td>User Behavior</td>
+      <td><code>/monitoring/user-behavior</code><br><code>UserBehavior.jsx</code></td>
+      <td>Click "heatmap" points + behavior events per site</td>
+      <td><span class="muted">Manual entry</span> → cPanel MySQL; no capture script</td>
+      <td><span class="bad">Retire</span> — manual entry isn't real analytics</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">Both routers mount at the same base <code>/api/monitoring</code>: <code>siteMonitoringRoutes(pools)</code> (server.js:273) and <code>createMonitoringRoutes()</code> (server.js:294). Their paths don't overlap, so there is no collision. The request-recording middleware runs globally at <code>app.use(monitoringMiddleware())</code> (server.js:147). Key split to keep in mind: <b>System Metrics watches the server the portal runs on</b>; the other three are <b>per-site data logs</b> living in the shared <code>tex7275_ProjectTracker</code> database — independent of where the app is hosted.</p>
+
+<div class="grp">
+<h2>1 · System Metrics <span class="soon">(Depends — local-process monitor)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>A live operational dashboard for the <b>Denick backend process itself</b>: KPI cards (total requests, 5xx error rate with a 4xx sub-count, average response time, heap used/total), a per-route table (requests, 5xx, 4xx, avg/max ms, sorted slowest/most-errors first), and a recent-alerts list. A <code>Refresh</code> button re-runs all three queries. Header text states it plainly: "Live API request, error, and performance metrics for the Denick backend."</td></tr>
+  <tr><td class="k">How it works</td><td>
+    <span class="ok">Real, live data — no mocks.</span> The page (<code>SystemMetrics.jsx</code>) calls three endpoints via the shared <code>useApi</code> hook:
+    <ul>
+      <li><code>GET /api/monitoring/metrics</code></li>
+      <li><code>GET /api/monitoring/endpoints?limit=20</code></li>
+      <li><code>GET /api/monitoring/alerts?limit=10</code></li>
+    </ul>
+    All three live in <code>routes/monitoring.js</code> (<code>createMonitoringRoutes</code>). They are fed by a single in-process <code>MonitoringSystem</code> instance (<code>const monitoring = new MonitoringSystem()</code>), which the global <code>monitoringMiddleware()</code> (server.js:147) updates on every request through a wrapped <code>res.json</code>/<code>res.send</code>, recording response time, status code, and a normalized route key.
+    <br><br>
+    <b>Crucial property:</b> every counter is held <b>in memory inside the running Node process</b>. <code>responseTime</code> keeps only the last 1000 samples (<code>responseTime.shift()</code>), <code>alerts</code> only the last 100, and nothing is persisted. So the numbers <b>reset to zero on every server restart or redeploy</b> (confirmed by <code>MonitoringSystem.reset()</code> and the fact that no table or file is written), and they describe <b>only the process that served your request</b> — not the public-facing sites, and not any other worker.</td></tr>
+  <tr><td class="k">Still needed on GoDaddy?</td><td>
+    <span class="soon">Verdict: Depends — lean Keep, with caveats.</span> This is the tab the "built for local-server monitoring" suspicion is really about: it monitors the box the portal runs on, which on GoDaddy is the VPS Node process managed by pm2 behind nginx.
+    <ul>
+      <li><b>Overlaps with pm2:</b> pm2 already gives process uptime, restarts, CPU and memory (<code>pm2 monit</code> / <code>pm2 status</code>), and GoDaddy's VPS panel covers host-level CPU/RAM/disk. The heap and uptime numbers here are redundant with that.</li>
+      <li><b>But it adds something pm2/GoDaddy don't:</b> per-route request counts, 5xx vs 4xx, and avg/max latency for the portal's own API. That application-level breakdown is genuinely useful for spotting a slow or failing endpoint, and nothing else in the stack shows it.</li>
+      <li><b>Caveats that limit its value:</b> (1) counters reset on every redeploy, so it only reflects traffic since the last restart; (2) if pm2 runs the app in <b>cluster mode</b> (multiple instances), each request hits a random worker, so the figures are a partial, per-instance slice, not fleet-wide; (3) it covers the <b>admin portal backend only</b> — it does not monitor the public sites' uptime or traffic.</li>
+    </ul>
+    <b>Recommendation:</b> keep it as a lightweight per-route diagnostic for the portal API, but label it "this instance, since last restart" so no one mistakes it for whole-site or persistent monitoring. If you only ever need host health, pm2 + the GoDaddy panel already cover that and this tab is optional.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>2 · Rank Tracking <span class="soon">(Depends — manual log)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>A per-site keyword-rank log. Stat cards (keywords tracked, average rank, best rank), a keyword filter, a rankings table (keyword, color-coded rank pill, search volume, difficulty, URL, tracked date), and an "Add Ranking" modal. Scoped to the <code>activeSite</code>; shows "Please select a site" when none is chosen.</td></tr>
+  <tr><td class="k">How it works</td><td>
+    <span class="muted">Real DB rows, but every value is typed in by hand.</span> <code>RankTracking.jsx</code> calls:
+    <ul>
+      <li><code>GET /api/monitoring/rank-tracking?siteId&amp;keyword</code> — list rows</li>
+      <li><code>POST /api/monitoring/rank-tracking</code> — the modal inserts one row</li>
+      <li><code>GET /api/monitoring/stats/:siteId</code> — the stat cards</li>
+    </ul>
+    All three exist in <code>routes/siteMonitoring.js</code>, backed by the <code>rank_tracking</code> table (created idempotently) in the shared <code>tex7275_ProjectTracker</code> MySQL. <b>There is no automated SERP or rank fetch anywhere</b> — a human enters the rank number in the modal. It is a manual logging tool, not an automated rank tracker. (The review also notes dead, unwired <b>competitor-rankings</b> code and backend endpoints that no UI reaches.)</td></tr>
+  <tr><td class="k">Still needed on GoDaddy?</td><td>
+    <span class="soon">Verdict: Depends — lean Retire until automated.</span> Hosting is a non-issue here: the data sits in cPanel MySQL and works identically on the VPS. The real question is whether a hand-maintained rank log earns a tab.
+    <ul>
+      <li>If the owner actually logs ranks by hand on a schedule, it's a working record — keep it.</li>
+      <li>If not, it's an empty tab inviting data entry that no one sustains. Manual rank tracking rarely gets kept up.</li>
+      <li>The better path is automation: Google Search Console returns average position for free, so once the GSC work lands (#2164) it can auto-populate ranks instead of hand entry.</li>
+    </ul>
+    <b>Recommendation:</b> keep only if it's being used as a deliberate manual log; otherwise park it until a real SERP/GSC feed exists so ranks fill themselves.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>3 · Search Console <span class="soon">(Hold for GSC — #2164)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>A per-site search-performance log titled "🔍 Google Search Console." Stat cards (avg impressions, avg clicks, avg CTR), a time-range selector (7/30/90/365 days), a performance table (date, impressions, clicks, CTR, avg position, crawl errors, indexed pages), and an "Add Data" modal.</td></tr>
+  <tr><td class="k">How it works</td><td>
+    <span class="muted">CRUD works, but the data is manual — the title overpromises.</span> <code>SearchConsole.jsx</code> calls:
+    <ul>
+      <li><code>GET /api/monitoring/search-console?siteId&amp;days</code> — list rows in range</li>
+      <li><code>POST /api/monitoring/search-console</code> — the modal inserts one row</li>
+      <li><code>GET /api/monitoring/stats/:siteId</code> — the stat cards</li>
+    </ul>
+    These exist in <code>routes/siteMonitoring.js</code>, backed by the <code>search_console_data</code> table. <b>Every row is typed in by hand; the page makes no call to any Google integration.</b>
+    <br><br>
+    A real GSC stub does exist, but in a different module and the page is <b>not wired to it</b>: <code>GET /api/seo/gsc/status</code> in <code>routes/seoResearch.js</code> (mounted at <code>/api</code>, server.js:288). It returns <code>configured:false</code> until <code>GSC_CLIENT_EMAIL</code> + <code>GSC_PRIVATE_KEY</code> env vars are set (service-account model) and ships the setup steps. A code search found <b>no frontend caller of <code>gsc/status</code></b> anywhere in <code>src/</code>, so this tab and the pending integration are currently disconnected. The live pull is task #2164, still blocked on the owner's Google Cloud setup.</td></tr>
+  <tr><td class="k">Still needed on GoDaddy?</td><td>
+    <span class="soon">Verdict: Hold for the real GSC integration (#2164).</span> Again hosting is irrelevant — GSC is a cloud API that works the same from the GoDaddy VPS.
+    <ul>
+      <li>As shipped, the tab presents hand-typed numbers under a "Google Search Console" banner, which is misleading: nobody should re-key GSC figures into a form when GSC itself serves them over an API for free.</li>
+      <li>The groundwork is half-built: the stub and env-var model already exist; only credentials and the frontend wiring are missing.</li>
+    </ul>
+    <b>Recommendation:</b> keep the tab but hold it in a clearly "not connected" state (surface the <code>gsc/status</code> setup steps) rather than inviting manual entry. Once <code>GSC_CLIENT_EMAIL</code>/<code>GSC_PRIVATE_KEY</code> are in the server <code>.env</code> and #2164 lands, replace manual entry with the live pull. Don't retire it — it's the placeholder for a worthwhile automated feature.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>4 · User Behavior <span class="bad">(Retire — manual, no capture)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>A per-site "heatmap" + behavior-event log. Stat cards (total clicks, pages tracked, sessions, total events), a page filter, a heatmap table (page, element, X/Y position, date), a behavior-events table (truncated session id, event type with an emoji icon, page, duration, timestamp), and two modals ("Add Heatmap Click", "Add Behavior Event").</td></tr>
+  <tr><td class="k">How it works</td><td>
+    <span class="muted">Real DB rows, fully manual, and no actual heatmap.</span> <code>UserBehavior.jsx</code> calls:
+    <ul>
+      <li><code>GET/POST /api/monitoring/heatmap</code></li>
+      <li><code>GET/POST /api/monitoring/user-behavior</code></li>
+      <li><code>GET /api/monitoring/stats/:siteId</code></li>
+    </ul>
+    All exist in <code>routes/siteMonitoring.js</code>, backed by the <code>heatmap_data</code> and <code>user_behavior</code> tables. <b>There is no on-site tracking script feeding these tables</b> — a human types individual click coordinates and events into the modals. Despite the name, the "heatmap" is a plain table of X/Y numbers; no visual density overlay is rendered.</td></tr>
+  <tr><td class="k">Still needed on GoDaddy?</td><td>
+    <span class="bad">Verdict: Retire (as-is).</span> Hosting isn't the problem; the premise is. Behavior analytics only has value when traffic is captured <b>automatically</b> — hand-entering click coordinates and session events is not realistic and produces no usable dataset.
+    <ul>
+      <li>No capture snippet exists, so real visitor behavior on the public sites is never recorded.</li>
+      <li>The "heatmap" has no visualization, so even populated it under-delivers on its name.</li>
+      <li>Genuine behavior/heatmap tooling (a client script, or an off-the-shelf analytics/heatmap service) would replace this entirely.</li>
+    </ul>
+    <b>Recommendation:</b> retire the manual tab. If click/behavior insight is wanted later, add a real capture script or adopt an existing analytics product rather than reviving hand entry. This is the clearest redundancy of the four.</td></tr>
+</table>
+</div>
+
+<h2>Recommendations</h2>
+<table>
+  <thead>
+    <tr><th>Sub-tab</th><th>Verdict</th><th>Why (against pm2 + nginx + GoDaddy + cPanel reality)</th><th>Next step</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>System Metrics</td>
+      <td><span class="soon">Depends → Keep (caveated)</span></td>
+      <td>Monitors the portal's own Node process. Memory/uptime overlap pm2 and the GoDaddy panel, but per-route request/5xx/latency is unique and useful. Resets on redeploy; per-instance under pm2 cluster mode.</td>
+      <td>Keep as a portal-API diagnostic; label it "this instance, since last restart". Optional if you only need host health.</td>
+    </tr>
+    <tr>
+      <td>Rank Tracking</td>
+      <td><span class="soon">Depends → lean Retire</span></td>
+      <td>Hosting-independent (cPanel MySQL). Pure manual log with no SERP fetch; manual rank logs rarely stay current.</td>
+      <td>Keep only if actively hand-logged; otherwise park until GSC position (#2164) can auto-fill ranks.</td>
+    </tr>
+    <tr>
+      <td>Search Console</td>
+      <td><span class="soon">Hold for GSC (#2164)</span></td>
+      <td>Hosting-independent. Manual entry under a "Google Search Console" title is misleading when GSC serves the data free via API. Stub exists but the page isn't wired to it.</td>
+      <td>Keep as placeholder; show the "not connected" setup state, then wire the live pull once <code>GSC_CLIENT_EMAIL</code>/<code>GSC_PRIVATE_KEY</code> are set.</td>
+    </tr>
+    <tr>
+      <td>User Behavior</td>
+      <td><span class="bad">Retire</span></td>
+      <td>Hosting-independent. Fully manual with no capture script and no actual heatmap; hand-entered behavior data has no analytic value.</td>
+      <td>Retire the manual tab; use a real capture script or an analytics/heatmap product if the insight is wanted later.</td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">Bottom line: only <b>System Metrics</b> is a "local-server monitor," and it earns a caveated keep for its per-route API view that pm2 and the GoDaddy panel don't provide. The other three are per-site data logs that are hosting-neutral; their weakness is manual entry, not the move to GoDaddy. Retire User Behavior, hold Search Console for the real GSC integration (#2164), and keep Rank Tracking only if it's genuinely hand-maintained.</p>
+
+<div class="foot">Denick admin portal · Monitoring — How It Works &amp; What's Needed · 12/24/2026 · task #2580, project #129. Source of truth is the code (src/pages/monitoring/, routes/monitoring.js, routes/siteMonitoring.js). Companion to MONITORING_REVIEW_12242026.html; verdicts are recommendations pending your decision.</div>
+
+</body>
+</html>

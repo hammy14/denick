@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { authFetch } from '../../context/AuthContext'
 import { API_BASE } from '../../config/api'
 import { useToast } from '../../components/Toast'
+import { useSite } from '../../context/SiteContext'
+import { siteQuery } from '../../config/socialScope'
 import { formatDate } from '../../utils/formatDate'
 
 const API = `${API_BASE}/api/social`
@@ -17,19 +19,21 @@ export default function SocialAnalytics() {
   const [editingEngagement, setEditingEngagement] = useState(null)
   const [engForm, setEngForm] = useState({ likes: 0, shares: 0, comments: 0, impressions: 0 })
   const showToast = useToast()
+  const { activeSite } = useSite()
 
   async function load() {
     setLoading(true)
     try {
-      const res = await authFetch(`${API}/analytics`)
+      const res = await authFetch(`${API}/analytics${siteQuery(activeSite)}`)
       if (res.ok) setData(await res.json())
+      else setData(null)
     } catch (err) {
-      // Silently fail
+      setData(null)
     }
     setLoading(false)
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { load() }, [activeSite])
 
   async function saveEngagement() {
     if (!editingEngagement) return

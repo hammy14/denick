@@ -44,7 +44,7 @@ export default function FilterSuggestions({ onSuggestionApply }) {
     if (highPriorityCount > 0) {
       suggestions.push({
         id: 'high-priority',
-        title: '🔴 High Priority Tasks',
+        title: 'High Priority Tasks',
         description: `${highPriorityCount} tasks need attention`,
         filters: { priority: ['High', 'Critical'], status: [] },
         icon: '🔴'
@@ -56,7 +56,7 @@ export default function FilterSuggestions({ onSuggestionApply }) {
     if (inProgressCount > 0) {
       suggestions.push({
         id: 'in-progress',
-        title: '⚙️ In Progress',
+        title: 'In Progress',
         description: `${inProgressCount} tasks currently being worked on`,
         filters: { status: ['In Progress'], priority: [] },
         icon: '⚙️'
@@ -68,7 +68,7 @@ export default function FilterSuggestions({ onSuggestionApply }) {
     if (backlogCount > 0) {
       suggestions.push({
         id: 'backlog',
-        title: '📋 Backlog',
+        title: 'Backlog',
         description: `${backlogCount} tasks waiting to start`,
         filters: { status: ['Backlog'], priority: [] },
         icon: '📋'
@@ -80,7 +80,7 @@ export default function FilterSuggestions({ onSuggestionApply }) {
     if (largeTaskCount > 0) {
       suggestions.push({
         id: 'large-tasks',
-        title: '📦 Large Tasks',
+        title: 'Large Tasks',
         description: `${largeTaskCount} tasks requiring significant effort`,
         filters: { shirtSize: ['L', 'XL'], status: [] },
         icon: '📦'
@@ -96,7 +96,7 @@ export default function FilterSuggestions({ onSuggestionApply }) {
     if (quickWins > 0) {
       suggestions.push({
         id: 'quick-wins',
-        title: '⚡ Quick Wins',
+        title: 'Quick Wins',
         description: `${quickWins} small, high-priority tasks`,
         filters: { shirtSize: ['XS', 'S'], priority: ['High', 'Critical'], status: [] },
         icon: '⚡'
@@ -108,7 +108,7 @@ export default function FilterSuggestions({ onSuggestionApply }) {
     if (completedCount > 0) {
       suggestions.push({
         id: 'completed',
-        title: '✅ Completed',
+        title: 'Completed',
         description: `${completedCount} tasks finished`,
         filters: { status: ['Done'], priority: [] },
         icon: '✅'

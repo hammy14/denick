@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard Header — Quick Reference</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 9px 0 3px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 22%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .soon { color: #b4480b; font-weight: 700; }
+  .bad { color: #b4140b; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>Dashboard Header — Quick Reference</h1>
+<p class="sub">Every control in the Dashboard header: the four primary buttons, the five grouped dropdown menus, and the six view tabs — what each does, how its entries are defined, and whether it still earns its place. Source: <code>src/pages/DashboardPage.jsx</code>. Updated 12/24/2026 (task #2556, project #125).</p>
+
+<div class="grp">
+<h2>How the header is built (and how entries get added)</h2>
+<p>The header has three static layers, all defined by hand in <code>DashboardPage.jsx</code> — none are data-driven, so adding/removing an item means editing the JSX, not a database or config:</p>
+<table>
+  <tr><th style="width:24%">Layer</th><th>Where it lives</th><th>How you add an entry</th></tr>
+  <tr><td class="k">Primary buttons</td><td><code>&lt;div className="dash-actions"&gt;</code> (~line 269)</td><td>Add another <code>&lt;button className="dash-btn dash-btn--primary"&gt;</code> with an <code>onClick</code>.</td></tr>
+  <tr><td class="k">Dropdown menus</td><td>Five <code>&lt;ActionMenu&gt;</code> calls (~lines 285–318)</td><td>Add an object <code>{ icon, label, onClick }</code> to that menu's <code>items={[…]}</code> array. The <code>ActionMenu</code> component (line 65) renders the trigger + panel; <code>onClick</code> usually opens a modal (<code>setShowX(true)</code>) or calls <code>navigate()</code>.</td></tr>
+  <tr><td class="k">View tabs</td><td>Tab array (~line 576), driven by <code>activeView</code> state</td><td>Add <code>{ id, label, icon }</code> to the array and render a matching <code>{activeView === 'id' && …}</code> block below.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Primary buttons (4)</h2>
+<p class="muted">The only always-visible actions — the high-frequency "create" shortcuts.</p>
+<table>
+  <tr><th style="width:22%">Button</th><th>What it does</th><th>Still needed?</th></tr>
+  <tr><td class="k">📁 New Project</td><td>Navigates to <code>/projects</code> (Project Tracker) to create a project.</td><td class="ok">Keep — core action.</td></tr>
+  <tr><td class="k">✅ New Task (⌘K)</td><td>Opens the Quick Task modal (<code>QuickTaskModal</code>); also bound to <code>Cmd/Ctrl+K</code>.</td><td class="ok">Keep — core action, well used.</td></tr>
+  <tr><td class="k">✍️ New Post</td><td>Navigates to <code>/social/posts</code>.</td><td class="ok">Keep — but only meaningful for sites with the <code>social</code> capability; consider hiding it when the active site has no Social group.</td></tr>
+  <tr><td class="k">📢 New Announcement</td><td>Navigates to <code>/content/announcements</code>.</td><td class="ok">Keep — but same note: only sites with the <code>content</code> capability show the Content group.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Dropdown menus (5)</h2>
+<p class="muted">Everything beyond the four primaries is grouped behind these menus. Each row below is one menu; its items open a modal component of the same name unless noted. <span class="soon">Flagged</span> items are self-contained UI with <b>no backend/API wiring</b> (they don't read or persist portal data) — consolidation candidates.</p>
+
+<h3>📋 Task Templates</h3>
+<table>
+  <tr><td class="k">Create Task Template</td><td>Opens <code>TaskTemplateCreator</code>. <span class="ok">Wired.</span></td></tr>
+  <tr><td class="k">Task Template Library</td><td>Opens <code>TemplateLibrary</code>. <span class="ok">Wired.</span></td></tr>
+</table>
+
+<h3>🗂️ Tasks</h3>
+<table>
+  <tr><td class="k">Bulk Operations</td><td>Opens <code>BulkTaskOperations</code>.</td></tr>
+  <tr><td class="k">Batch Update</td><td>Opens <code>BatchStatusUpdater</code>.</td></tr>
+  <tr><td class="k">Link Dependencies</td><td>Opens <code>TaskDependencyLinker</code>.</td></tr>
+  <tr><td class="k">View Dependencies</td><td>Opens <code>DependencyVisualization</code>.</td></tr>
+</table>
+<p class="muted">Overlaps the Project Tracker, which already does bulk/status edits inline. Review whether both entry points are needed.</p>
+
+<h3>⚡ Automation</h3>
+<table>
+  <tr><td class="k">Automation Rules</td><td>Opens <code>TaskAutomationRules</code>.</td></tr>
+  <tr><td class="k">Task Scheduling</td><td>Opens <code>TaskScheduling</code>.</td></tr>
+  <tr><td class="k">Recurring Tasks</td><td>Opens <code>RecurringTasks</code>.</td></tr>
+  <tr><td class="k">Notifications</td><td>Opens <code>TaskNotifications</code>.</td></tr>
+</table>
+
+<h3>📈 Reports</h3>
+<table>
+  <tr><td class="k">Export Reports</td><td>Opens <code>ExportReports</code>.</td></tr>
+  <tr><td class="k">Custom Reports</td><td>Opens <code>CustomReportBuilder</code>. <span class="soon">No API calls — client-only.</span></td></tr>
+  <tr><td class="k">Team Analytics</td><td>Opens <code>TeamPerformanceAnalytics</code>. <span class="soon">No API calls — client-only.</span></td></tr>
+  <tr><td class="k">Forecasting</td><td>Opens <code>ProjectForecasting</code>. <span class="soon">No API calls — client-only.</span></td></tr>
+  <tr><td class="k">Time Tracking</td><td>Opens <code>TaskTimeTracking</code>.</td></tr>
+</table>
+
+<h3>🛠️ Tools</h3>
+<table>
+  <tr><td class="k">SEO Research</td><td>Navigates to <code>/seo/research</code>. <span class="ok">Real page.</span></td></tr>
+  <tr><td class="k">Customize Dashboard</td><td>Opens <code>DashboardCustomization</code>.</td></tr>
+  <tr><td class="k">Collaboration</td><td>Opens <code>RealtimeCollaboration</code>. <span class="soon">No API calls — client-only.</span></td></tr>
+  <tr><td class="k">Advanced Search</td><td>Opens <code>AdvancedSearchFilters</code>. <span class="soon">No API calls — client-only.</span></td></tr>
+  <tr><td class="k">Mobile Support</td><td>Opens <code>MobileAppSupport</code>. <span class="soon">No API calls — informational UI.</span></td></tr>
+  <tr><td class="k">LAN QR Code</td><td>Opens <code>LANQRCodeManager</code> (QR to open the portal on a phone on the LAN). <span class="ok">Functional.</span></td></tr>
+  <tr><td class="k">Documentation</td><td>Opens <code>DashboardDocumentation</code>.</td></tr>
+  <tr><td class="k">Video Guide</td><td>Opens <code>DashboardVideoGuide</code>. <span class="soon">No API calls — static.</span></td></tr>
+  <tr><td class="k">Run Tests</td><td>Opens <code>DashboardTests</code> (in-browser UI self-tests). <span class="soon">Dev-facing; no API.</span></td></tr>
+</table>
+<p class="muted">The Tools menu has grown into a 9-item catch-all mixing a real link (SEO Research), a utility (LAN QR), and several static/demo panels (Collaboration, Advanced Search, Mobile Support, Video Guide, Run Tests).</p>
+</div>
+
+<div class="grp">
+<h2>View tabs (6)</h2>
+<p class="muted">These switch the dashboard body via <code>activeView</code>; they are not dropdowns.</p>
+<table>
+  <tr><th style="width:22%">Tab</th><th>Shows</th></tr>
+  <tr><td class="k">📊 Overview</td><td>KPIs, analytics widgets, top projects, recent activity.</td></tr>
+  <tr><td class="k">🎯 Kanban</td><td><code>KanbanView</code> for the default project.</td></tr>
+  <tr><td class="k">📋 Tasks</td><td><code>TaskAssignmentView</code>.</td></tr>
+  <tr><td class="k">⚠️ Alerts</td><td><code>OverdueTaskAlerts</code>.</td></tr>
+  <tr><td class="k">🚫 Blocking Tasks</td><td><code>BlockingTaskAlerts</code>.</td></tr>
+  <tr><td class="k">🎯 Critical Path</td><td><code>CriticalPathAnalysis</code>.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Recommendations (for approval — not yet applied)</h2>
+<ul>
+  <li><b>Trim the client-only demo panels.</b> Eight header items open components that make no API call and persist nothing (Custom Reports, Team Analytics, Forecasting, Collaboration, Advanced Search, Mobile Support, Video Guide, Run Tests). They inflate the menu without delivering data. Recommend removing or moving the dev-facing ones (Run Tests, Video Guide, Documentation) out of the primary header.</li>
+  <li><b>Capability-scope the primary buttons.</b> Hide <b>New Post</b> / <b>New Announcement</b> on sites whose active capabilities don't include Social / Content, matching the sidebar's per-site rules.</li>
+  <li><b>De-duplicate against Project Tracker.</b> The 🗂️ Tasks menu (Bulk/Batch/Dependencies) overlaps actions already available inside the tracker; pick one home for them.</li>
+  <li><b>Consider making the menus data-driven</b> only if they'll keep changing; today a hardcoded array in one file is fine and simplest.</li>
+</ul>
+</div>
+
+<p class="foot">Denick admin portal · Dashboard Header QRG · 12/24/2026 · task #2556, project #125. Source of truth is the code (<code>src/pages/DashboardPage.jsx</code>). "No API calls" findings are from static inspection; recommendations are proposals pending approval.</p>
+</body>
+</html>

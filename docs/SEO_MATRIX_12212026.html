@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Denick SEO Section — Architecture Matrix</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.38; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 12.5px; margin: 13px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 10px 0 4px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 7px; }
+  th, td { border: 1px solid #d5dae2; padding: 3.5px 6px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .warn { color: #b4480b; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>Denick SEO Section — Architecture Matrix</h1>
+<p class="sub">What exists, how it is built, and what it is used for. Generated 12/21/2026 (task #2306). Admin portal, site-scoped by <code>site_id</code>.</p>
+
+<div class="grp">
+<h2>At a glance</h2>
+<p>The SEO section is a site-scoped keyword / competitor / content-gap research workspace plus a rule-based recommendation and audit layer. Data lives in the <code>tex7275_Auth</code> database; all pages call the API with <code>authFetch</code> and pass the active <code>site_id</code>.</p>
+<table>
+  <tr><th style="width:22%">Layer</th><th>Pieces</th></tr>
+  <tr><td>Pages (<code>src/pages/seo/</code>)</td><td>Research, Analytics, Recommendations, Audit Checklist, CSV Import (+ Rank Tracking under <code>monitoring/</code>)</td></tr>
+  <tr><td>Routes</td><td><code>routes/seoResearch.js</code> (CRUD + analytics + recs + import/export), <code>routes/seo.js</code> (sitemap/robots)</td></tr>
+  <tr><td>Tables (<code>tex7275_Auth</code>)</td><td><code>seo_keywords</code>, <code>seo_competitors</code>, <code>seo_gaps</code>, <code>seo_keyword_history</code></td></tr>
+  <tr><td>Utils (<code>src/utils/</code>)</td><td><span class="warn">5 strategy modules — currently unused (dead code)</span></td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Pages — what they are and how they are built</h2>
+<table>
+  <tr><th style="width:20%">Page</th><th style="width:14%">Route</th><th>How it is built</th><th style="width:26%">Used for</th></tr>
+  <tr><td>SeoResearch.jsx</td><td><code>/seo/research</code></td><td>Tabbed CRUD UI (keywords, competitors, gaps) with filters, search, sort, inline edit; <code>authFetch</code> to the CRUD endpoints; 18 error-handled fetch paths.</td><td>Day-to-day keyword, competitor, and content-gap management.</td></tr>
+  <tr><td>SeoAnalytics.jsx</td><td><code>/seo/analytics</code></td><td>Reads <code>GET /seo/analytics</code>; renders StatCards and breakdowns (by volume, difficulty, intent; gap completion %).</td><td>Section health overview and quick-win / stale-gap signals.</td></tr>
+  <tr><td>SeoRecommendations.jsx</td><td><code>/seo/recommendations</code></td><td>Reads <code>GET /seo/recommendations</code>; renders the rule-engine output as prioritized cards.</td><td>Tells the user what to work on next (quick wins, stale gaps, coverage, authority).</td></tr>
+  <tr><td>SeoAuditChecklist.jsx</td><td><code>/seo/audit</code></td><td>Static on-page SEO checklist UI (no backend fetch).</td><td>Manual on-page audit reference.</td></tr>
+  <tr><td>SeoCsvImport.jsx</td><td><code>/seo/csv</code></td><td>Parses a CSV client-side, posts rows to <code>POST /seo/keywords/import</code>.</td><td>Bulk-loading keyword research from external tools.</td></tr>
+  <tr><td>monitoring/RankTracking.jsx</td><td><code>/monitoring/rank</code></td><td>Reads keyword positions and position history; posts position checks.</td><td>Tracking keyword rank over time.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>API — <code>routes/seoResearch.js</code> (all <code>requireAuth</code>)</h2>
+<table>
+  <tr><th style="width:30%">Endpoint</th><th>What it does</th></tr>
+  <tr><td><code>GET/POST /seo/keywords</code>, <code>PUT/DELETE /seo/keywords/:id</code></td><td>Keyword CRUD with filters (site, volume, difficulty, intent, search), allow-listed sort, pagination. List is cached 5 min; writes invalidate the cache.</td></tr>
+  <tr><td><code>GET/POST /seo/competitors</code>, <code>PUT/DELETE /:id</code></td><td>Competitor CRUD (name, url, strengths, weaknesses, opportunity, DA, traffic).</td></tr>
+  <tr><td><code>GET/POST /seo/gaps</code>, <code>PUT/DELETE /:id</code></td><td>Content-gap CRUD (topic, status, page, priority, assignee, target date); ordered by priority.</td></tr>
+  <tr><td><code>GET /seo/analytics</code></td><td>Aggregates keyword/gap/competitor counts, breakdowns, quick-wins and stale-gap insights.</td></tr>
+  <tr><td><code>GET /seo/recommendations</code></td><td>5-rule engine: quick wins, stale gaps, coverage gaps, competitive keywords, gap-completion progress.</td></tr>
+  <tr><td><code>GET /seo/keywords/:id/history</code>, <code>POST /:id/position</code>, <code>POST /seo/keywords/bulk-positions</code></td><td>Keyword position history; single + bulk position recording (bulk is transactional).</td></tr>
+  <tr><td><code>POST /seo/keywords/import</code></td><td>Bulk keyword import — deduped (case-insensitive, vs existing + within batch) and transactional; returns created / skipped / errors.</td></tr>
+  <tr><td><code>GET /seo/keywords/export</code>, <code>GET /seo/gaps/export</code></td><td>JSON export (frontend converts to CSV).</td></tr>
+</table>
+<p class="muted"><code>routes/seo.js</code> serves public <code>/sitemap.xml</code> and <code>/robots.txt</code> (no auth — correct for crawlers).</p>
+</div>
+
+<div class="grp">
+<h2>Data model (<code>tex7275_Auth</code>)</h2>
+<table>
+  <tr><th style="width:24%">Table</th><th>Key columns</th><th style="width:26%">Used by</th></tr>
+  <tr><td><code>seo_keywords</code></td><td>site_id, keyword, volume, difficulty, intent, page, position, previous_position, trend, notes</td><td>Research, Analytics, Recommendations, Rank Tracking, import/export</td></tr>
+  <tr><td><code>seo_competitors</code></td><td>site_id, name, url, strengths, weaknesses, opportunity, domain_authority, traffic_estimate</td><td>Research, Analytics</td></tr>
+  <tr><td><code>seo_gaps</code></td><td>site_id, keyword_id, topic, status, page, priority, assigned_to, target_date</td><td>Research, Analytics, Recommendations</td></tr>
+  <tr><td><code>seo_keyword_history</code></td><td>keyword_id, position, checked_at</td><td>Rank Tracking position history</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Strategy utils — <span class="warn">currently unused</span></h2>
+<p>These five modules in <code>src/utils/</code> are imported in <b>zero</b> files. They are either abandoned or never wired into the pages. Flagged in the SEO review (#2303) for triage: wire into the UI or delete.</p>
+<table>
+  <tr><th style="width:30%">Module</th><th>Intended purpose</th></tr>
+  <tr><td><code>keywordStrategy.js</code></td><td>Keyword grouping / priority strategy helpers.</td></tr>
+  <tr><td><code>linkBuildingStrategy.js</code></td><td>Internal/external link-building suggestions.</td></tr>
+  <tr><td><code>landingPageOptimization.js</code></td><td>Landing-page content/optimization templates.</td></tr>
+  <tr><td><code>titleMetaOptimization.js</code></td><td>Title/meta-description generation helpers.</td></tr>
+  <tr><td><code>userJourneyOptimization.js</code></td><td>User-journey / funnel optimization helpers.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Known state (from review #2303)</h2>
+<ul>
+  <li><span class="ok">Fixed 12/2026:</span> keyword-list cache now invalidates on import / bulk-position / position writes (#2304); import is deduped + transactional and the in-memory cache is capped (#2305).</li>
+  <li><span class="warn">Open:</span> <code>routes/yugiohSEOContent.js</code> is dead (never mounted) and has unauthenticated write routes — delete or secure before use.</li>
+  <li><span class="warn">Open:</span> the 5 strategy utils above are dead code.</li>
+  <li><span class="muted">Minor:</span> <code>/seo/gaps</code> does not validate <code>target_date</code>; analytics <code>byIntent</code> includes a blank-intent bucket.</li>
+</ul>
+</div>
+
+<p class="foot">Denick admin portal · SEO Section Architecture Matrix · 12/21/2026 · source of truth is the code (<code>routes/seoResearch.js</code>, <code>src/pages/seo/</code>).</p>
+</body>
+</html>

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Monitoring — Review &amp; Findings</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 9px 0 3px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 19%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .soon { color: #b4480b; font-weight: 700; }
+  .bad { color: #b4140b; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Monitoring — Review &amp; Findings</h1>
+<p class="sub">Denick admin portal · Vite React + Express · 4 Monitoring sub-tabs (<code>MONITORING</code> group in <code>src/config/nav.js</code>) · code-level review, proposals only (no code changed).</p>
+
+<h2>At a glance</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Sub-tab</th>
+      <th>Route / page file</th>
+      <th>Backend endpoints</th>
+      <th>Data source</th>
+      <th>Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>System Metrics</td>
+      <td><code>/monitoring/system</code><br><code>SystemMetrics.jsx</code></td>
+      <td><code>GET /api/monitoring/metrics</code>, <code>/endpoints</code>, <code>/alerts</code></td>
+      <td>Live, real (in-process metrics)</td>
+      <td><span class="ok">Working</span></td>
+    </tr>
+    <tr>
+      <td>Rank Tracking</td>
+      <td><code>/monitoring/rank-tracking</code><br><code>RankTracking.jsx</code></td>
+      <td><code>GET/POST /api/monitoring/rank-tracking</code>, <code>GET /stats/:siteId</code></td>
+      <td>Real DB rows, <b>manually entered</b></td>
+      <td><span class="ok">Working</span> <span class="muted">(manual + dead code)</span></td>
+    </tr>
+    <tr>
+      <td>Search Console</td>
+      <td><code>/monitoring/search-console</code><br><code>SearchConsole.jsx</code></td>
+      <td><code>GET/POST /api/monitoring/search-console</code>, <code>GET /stats/:siteId</code></td>
+      <td>Real DB rows, <b>manually entered</b>; no live GSC pull</td>
+      <td><span class="soon">GSC pending (#2164)</span></td>
+    </tr>
+    <tr>
+      <td>User Behavior</td>
+      <td><code>/monitoring/user-behavior</code><br><code>UserBehavior.jsx</code></td>
+      <td><code>GET/POST /api/monitoring/heatmap</code>, <code>GET/POST /api/monitoring/user-behavior</code>, <code>GET /stats/:siteId</code></td>
+      <td>Real DB rows, <b>manually entered</b>; no automated capture</td>
+      <td><span class="ok">Working</span> <span class="muted">(manual, no heatmap viz)</span></td>
+    </tr>
+  </tbody>
+</table>
+<p class="muted">All endpoints resolve. Both monitoring routers mount on the same base: <code>siteMonitoringRoutes(pools)</code> at <code>/api/monitoring</code> (server.js:271) and <code>createMonitoringRoutes()</code> at <code>/api/monitoring</code> (server.js:292). Their paths do not overlap (<code>/metrics|/endpoints|/alerts|/health|/status</code> vs <code>/rank-tracking|/search-console|/heatmap|/user-behavior|/stats/:siteId</code>), so there is no route-shadowing collision. Auth/CSRF are enforced by the global <code>/api</code> guards.</p>
+
+<div class="grp">
+<h2>1 · System Metrics <span class="ok">(Working)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>Live operational dashboard for the Denick backend: KPI cards (total requests, 5xx error rate with 4xx sub-count, avg response time, heap used/total), a per-route table (requests, 5xx, 4xx, avg/max ms, sorted slowest/most-errors first), and a recent-alerts list with severity badges. Has a <code>Refresh</code> button that reloads all three queries.</td></tr>
+  <tr><td class="k">Works? real vs placeholder; endpoint exists?</td><td><span class="ok">Yes — real, live data.</span> Calls <code>GET /api/monitoring/metrics</code>, <code>/api/monitoring/endpoints?limit=20</code>, <code>/api/monitoring/alerts?limit=10</code> via the shared <code>useApi</code> hook. All three exist in <code>routes/monitoring.js</code> (<code>createMonitoringRoutes</code>) and are fed by <code>monitoringMiddleware()</code> (server.js:146), which records every request. No mock data.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td>
+    <ul>
+      <li>Metrics are <b>in-process and volatile</b>: the <code>MonitoringSystem</code> instance holds counters in memory (<code>responseTime</code> capped at last 1000, alerts at last 100) and resets on every server restart/redeploy. In a multi-process/multi-instance deploy each worker reports only its own slice — numbers are not cluster-wide.</li>
+      <li><code>errorRate</code> counts 5xx only; 4xx is shown separately. Correct by design, but the KPI label "Error rate (5xx)" is the only cue, so a high 4xx count never moves the headline number.</li>
+      <li>Route normalization collapses only numeric id segments (<code>/\d+/ → /:id</code>); non-numeric ids (UUIDs, slugs) are not collapsed, so those routes can fragment the table.</li>
+      <li>Alert timestamps rendered with <code>new Date(a.timestamp).toLocaleString()</code>; fine since backend emits ISO strings.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Enhancement recommendations</td><td>
+    <ul>
+      <li>Optional auto-refresh (poll every N s) so the dashboard is live without manual clicks.</li>
+      <li>Surface <code>uptime</code> and a health badge (<code>/api/monitoring/health</code> already computes healthy/degraded/unhealthy) — currently unused by the UI.</li>
+      <li>If multi-instance is in play, persist/aggregate metrics (e.g. shared store) or label the panel "this instance".</li>
+      <li>Expose the admin-only <code>POST /api/monitoring/reset</code> behind a guarded button.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Cleanest of the four. Uses design tokens (<code>var(--text-muted)</code>, <code>var(--sp-*)</code>, <code>var(--red)</code>), the shared <code>AsyncBoundary</code> + <code>SkeletonKpis</code> for loading/error/empty states, semantic table with <code>&lt;caption class="sr-only"&gt;</code> and <code>scope</code> headers, and <code>aria-label</code>ed sections. This is the reference pattern the other three tabs should follow.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>2 · Rank Tracking <span class="ok">(Working, manual)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>Per-site keyword rank log. Shows stat cards (keywords tracked, average rank, best rank), a keyword filter, a rankings table (keyword, color-coded rank pill, search volume, difficulty, URL, tracked date), and a modal to add a ranking. Scoped to <code>activeSite</code>; shows "Please select a site" when none is active.</td></tr>
+  <tr><td class="k">Works? real vs placeholder; endpoint exists?</td><td><span class="ok">Yes — endpoints exist, real DB data.</span> <code>GET /api/monitoring/rank-tracking?siteId&amp;keyword</code>, <code>POST /api/monitoring/rank-tracking</code>, and <code>GET /api/monitoring/stats/:siteId</code> all exist in <code>routes/siteMonitoring.js</code> (table <code>rank_tracking</code>, created idempotently). <b>Not placeholder, but data is entirely hand-entered</b> — there is no automated SERP/rank fetch. The tab is a manual logging tool, not an automated rank tracker.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td>
+    <ul>
+      <li><span class="bad">Dead / unwired code.</span> State and handlers for competitors exist but no UI renders them: <code>competitorRankings</code> (line 15), <code>editingId</code>/<code>setEditingId</code> (line 18, never called), <code>competitorForm</code> + <code>handleCompetitorChange</code> + <code>handleCompetitorSubmit</code> (which POST to <code>/api/monitoring/competitor-rankings</code>). The backend <code>GET/POST /api/monitoring/competitor-rankings</code> endpoints are fully implemented but unreachable from this page — a half-built "competitor rankings" feature.</li>
+      <li><span class="bad">No error/loading UI.</span> Fetches only <code>console.error</code> on failure. On a 500 the body is <code>{error:...}</code> (an object, not an array); <code>setRankings(data)</code> then <code>rankings.map(...)</code> would throw and blank the page. No <code>AsyncBoundary</code> unlike System Metrics.</li>
+      <li>Refetch fires on every keystroke in the keyword filter (effect dep <code>selectedKeyword</code>, no debounce).</li>
+      <li><code>getDifficultyColor</code> is defined but difficulty is rendered with its own inline logic; minor redundancy.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Enhancement recommendations</td><td>
+    <ul>
+      <li>Decide the competitor feature: either build the competitor add-form + table (endpoints are ready) or remove the dead state/handlers.</li>
+      <li>Automate rank capture (SERP API or the GSC "position" once #2164 lands) instead of manual entry.</li>
+      <li>Add rank-over-time history/sparkline per keyword (the table stores every <code>tracked_date</code> row but the UI only lists them flat).</li>
+      <li>Debounce the keyword filter.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Uses <code>Monitoring.css</code> plus inline styles with hard-coded hex colors (<code>#4CAF50</code>, <code>#2196F3</code>, <code>#FF9800</code>, <code>#f44336</code>) rather than the app's design tokens — visually divergent from System Metrics. No skeletons; empty state is a plain "No rankings tracked yet". Modal form is clean and labeled.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>3 · Search Console <span class="soon">(GSC integration pending — #2164)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>Per-site search-performance log titled "🔍 Google Search Console". Stat cards (avg impressions, avg clicks, avg CTR), a time-range selector (7/30/90/365 days), a table (date, impressions, clicks, CTR, avg position, crawl errors, indexed pages), and an "Add Data" modal.</td></tr>
+  <tr><td class="k">Works? real vs placeholder; endpoint exists?</td><td><span class="ok">CRUD works</span> — <code>GET /api/monitoring/search-console?siteId&amp;days</code>, <code>POST /api/monitoring/search-console</code>, <code>GET /api/monitoring/stats/:siteId</code> all exist (<code>routes/siteMonitoring.js</code>, table <code>search_console_data</code>). <span class="soon">But the title promises live Google Search Console data and there is none.</span> Every row is <b>typed in by hand</b>; the page makes no call to any GSC integration.</td></tr>
+  <tr><td class="k">GSC relationship (#2164)</td><td>A real GSC stub exists but <b>in a different module</b>: <code>GET /api/seo/gsc/status</code> in <code>routes/seoResearch.js</code> (mounted at <code>/api</code>, server.js:286), guarded by <code>requireAuth</code>. It reports <code>configured:false</code> until <code>GSC_CLIENT_EMAIL</code> + <code>GSC_PRIVATE_KEY</code> env vars are set (service-account model) and returns the setup steps; the live Search Analytics pull is described as wired once credentials exist. Task #2164 is "Manual"/blocked on the user's Google Cloud setup. <b>This Search Console tab does not reference that stub at all</b> (no frontend caller of <code>gsc/status</code> exists in <code>src/</code>), so the page and the pending integration are currently disconnected.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td>
+    <ul>
+      <li>Misleading label: "Google Search Console" implies an automated feed; it is a manual data-entry form.</li>
+      <li><span class="bad">No error/loading UI</span> (same pattern as Rank Tracking): failures only <code>console.error</code>; a 500 returns an object and would break <code>searchData.map</code>.</li>
+      <li><code>days</code> from the <code>&lt;select&gt;</code> is a string; harmless because the backend does <code>parseInt(days)</code>.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Enhancement recommendations</td><td>
+    <ul>
+      <li>Wire the tab to <code>/api/seo/gsc/status</code>: show a "Not connected — set up Google Search Console" banner with the returned <code>setup</code> steps while <code>configured:false</code>, so the blocked state (#2164) is visible in the UI instead of silently offering manual entry.</li>
+      <li>Once credentials land, replace/augment manual entry with the live pull (queries, clicks, impressions, position, indexing).</li>
+      <li>Add a trend chart (impressions/clicks/position over the selected range) rather than a flat table.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Same <code>Monitoring.css</code> + inline hard-coded colors as Rank Tracking; no tokens, no skeletons. Crawl-error cell only renders when <code>&gt; 0</code> (zero shows blank, not "0").</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>4 · User Behavior <span class="ok">(Working, manual; no heatmap viz)</span></h2>
+<table>
+  <tr><td class="k">What it does</td><td>Per-site heatmap + behavior-event log. Stat cards (total clicks, pages tracked, sessions, total events), a page filter, a heatmap table (page, element, X/Y position, date), a behavior-events table (session id truncated, event type with emoji icon, page, duration, timestamp), and two modals ("Add Heatmap Click", "Add Behavior Event").</td></tr>
+  <tr><td class="k">Works? real vs placeholder; endpoint exists?</td><td><span class="ok">Yes — endpoints exist, real DB data.</span> <code>GET/POST /api/monitoring/heatmap</code>, <code>GET/POST /api/monitoring/user-behavior</code>, <code>GET /api/monitoring/stats/:siteId</code> all exist (<code>routes/siteMonitoring.js</code>, tables <code>heatmap_data</code>, <code>user_behavior</code>). <b>Not mock, but fully manual</b>: clicks and events are typed in via the modals; there is no on-site tracking script feeding the tables, so real traffic is not captured.</td></tr>
+  <tr><td class="k">Bugs / issues</td><td>
+    <ul>
+      <li><span class="bad">No actual heatmap.</span> Despite the name, "heatmap data" is a plain table of X/Y coordinates — no visual overlay/density map is rendered.</li>
+      <li><span class="bad">No error/loading UI</span> (same silent-failure pattern as tabs 2–3); a 500 returns an object and would break <code>heatmapData.map</code> / <code>behaviorData.map</code>.</li>
+      <li><code>data.session_id.substring(0, 12)</code> assumes <code>session_id</code> is always a non-null string; it is required on POST so this holds in practice, but any legacy null row would throw.</li>
+      <li>Page filter refetches on every keystroke (effect dep <code>selectedPage</code>, no debounce). The page filter only filters heatmap data, not the behavior-events table.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Enhancement recommendations</td><td>
+    <ul>
+      <li>Render a real heatmap overlay (canvas/density) from the stored X/Y points, or rename the section to "Click log" to match reality.</li>
+      <li>Add a lightweight client tracking snippet (or ingest existing analytics) so data is captured automatically instead of hand-entered.</li>
+      <li>Group behavior events by session (funnel / session timeline) rather than a flat event list.</li>
+    </ul>
+  </td></tr>
+  <tr><td class="k">Formatting / UI</td><td>Same <code>Monitoring.css</code> + inline styling; no tokens or skeletons. Emoji event icons are a nice touch. Largest of the four files, mostly because of the two modal forms.</td></tr>
+</table>
+</div>
+
+<h2>Proposed follow-up fixes</h2>
+<p class="muted">Proposals only — none implemented. Priority: P1 = correctness/user-visible breakage, P2 = feature completeness / integration, P3 = polish/consistency.</p>
+<table>
+  <thead>
+    <tr><th>#</th><th>Priority</th><th>Tab(s)</th><th>Proposed fix</th><th>Why</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td><span class="bad">P1</span></td><td>Rank Tracking, Search Console, User Behavior</td><td>Add loading/error/empty handling (adopt the <code>AsyncBoundary</code> pattern from System Metrics) and guard array state so a 500 response can't blank the page via <code>.map</code> on an error object.</td><td>Today failures are swallowed to <code>console.error</code> and a non-array error body can crash the render.</td></tr>
+    <tr><td>2</td><td><span class="soon">P1</span></td><td>Search Console</td><td>Wire the tab to <code>GET /api/seo/gsc/status</code> and show a "Not connected" banner + setup steps while <code>configured:false</code>; stop presenting manual entry as "Google Search Console".</td><td>Makes the #2164 blocked state visible and honest; the stub already returns the setup checklist.</td></tr>
+    <tr><td>3</td><td><span class="bad">P2</span></td><td>Rank Tracking</td><td>Resolve the dead competitor code: either build the competitor add-form + table against the existing <code>/api/monitoring/competitor-rankings</code> endpoints, or remove <code>competitorRankings</code>/<code>editingId</code>/<code>competitorForm</code>/<code>handleCompetitor*</code>.</td><td>A half-built feature ships unreachable UI logic and a ready-but-unused backend.</td></tr>
+    <tr><td>4</td><td><span class="soon">P2</span></td><td>Search Console (then Rank Tracking)</td><td>Replace manual entry with the live GSC pull (queries, clicks, impressions, position, indexing) once <code>GSC_CLIENT_EMAIL</code>/<code>GSC_PRIVATE_KEY</code> are set; reuse GSC position to auto-populate rank tracking.</td><td>Turns three manual logs into automated monitoring; depends on the user's Google Cloud setup (#2164).</td></tr>
+    <tr><td>5</td><td><span class="bad">P2</span></td><td>User Behavior</td><td>Render an actual heatmap visualization from stored X/Y points (or rename to "Click log"), and add a client capture snippet so data isn't hand-entered.</td><td>The "heatmap" currently has no visual and no automated capture — it under-delivers on its name.</td></tr>
+    <tr><td>6</td><td><span class="ok">P3</span></td><td>Rank Tracking, Search Console, User Behavior</td><td>Migrate from <code>Monitoring.css</code> + hard-coded hex colors to the app design tokens used by System Metrics (<code>var(--…)</code>, skeletons, semantic/accessible tables).</td><td>Visual + accessibility consistency across the four tabs.</td></tr>
+    <tr><td>7</td><td><span class="ok">P3</span></td><td>Rank Tracking, User Behavior</td><td>Debounce the keyword/page filter inputs (currently refetch on every keystroke); make the User Behavior page filter also apply to the events table.</td><td>Reduces redundant requests and fixes an inconsistent filter scope.</td></tr>
+    <tr><td>8</td><td><span class="ok">P3</span></td><td>System Metrics</td><td>Optional auto-refresh, surface <code>uptime</code> + health badge (<code>/api/monitoring/health</code> already computes it), and label metrics as per-instance (or aggregate) given the in-memory, restart-volatile counters.</td><td>Small gains on an otherwise solid tab; clarifies that numbers reset on redeploy.</td></tr>
+  </tbody>
+</table>
+
+<div class="foot">Denick admin portal · Monitoring Review · 12/24/2026 · task #2555, project #125. Source of truth is the code (src/pages/monitoring/, routes/). Findings are proposals pending approval.</div>
+
+</body>
+</html>

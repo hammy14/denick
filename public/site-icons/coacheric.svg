@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="title desc">
+  <title id="title">Coach Eric CE badge</title>
+  <desc id="desc">Blue CE shield with green soccer pitch markings.</desc>
+  <path d="M42 24 H198 L214 44 V119 C214 172 180 205 120 226 C60 205 26 172 26 119 V44 Z" fill="#16324A" />
+  <path d="M50 49 H190 V118 C190 154 167 178 120 198 C73 178 50 154 50 118 Z" fill="#1B4D7E" stroke="#3BA7E6" stroke-width="6" />
+  <path d="M120 51 V195 M51 120 H189" stroke="#4CAF50" stroke-width="5" opacity="0.95" />
+  <circle cx="120" cy="120" r="29" fill="none" stroke="#4CAF50" stroke-width="5" />
+  <text x="61" y="149" font-family="Avenir Next, Arial, sans-serif" font-size="96" font-weight="900" font-style="italic" letter-spacing="-15" fill="#FFFFFF">CE</text>
+  <circle cx="120" cy="190" r="11" fill="#FFD54F" stroke="#16324A" stroke-width="4" />
+</svg>

@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { authFetch } from '../../context/AuthContext'
 import { useSite } from '../../context/SiteContext'
+import { useToast } from '../../components/Toast'
 import { API_BASE } from '../../config/api'
 import SeoAnalytics from './SeoAnalytics'
 import SeoRecommendations from './SeoRecommendations'
@@ -44,14 +45,13 @@ function Modal({ open, onClose, title, children }) {
 
   if (!open) return null
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
-      <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)' }} aria-hidden="true" />
-      <div ref={modalRef} onClick={e => e.stopPropagation()} style={{ position: 'relative', background: 'var(--card)', borderRadius: '8px', padding: '1.5rem', width: '100%', maxWidth: '520px', maxHeight: '90vh', overflow: 'auto', boxShadow: '0 8px 32px rgba(0,0,0,0.2)', border: '1px solid var(--border)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <h3 style={{ margin: 0, fontSize: '1rem' }}>{title}</h3>
-          <button onClick={onClose} aria-label="Close dialog" style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer', color: 'var(--text-muted)' }}>x</button>
+    <div className="panel-overlay" style={{ justifyContent: 'center', alignItems: 'center' }} role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div ref={modalRef} className="modal" style={{ maxWidth: 520, width: '100%', maxHeight: '90vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>{title}</h3>
+          <button className="panel-close" onClick={onClose} aria-label="Close dialog">✕</button>
         </div>
-        {children}
+        <div className="modal-body">{children}</div>
       </div>
     </div>
   )
@@ -68,8 +68,6 @@ function Field({ label, children }) {
 
 const inputStyle = { width: '100%', padding: '0.5rem 0.75rem', borderRadius: '4px', border: '1px solid var(--border)', fontSize: '0.9rem', background: 'var(--card)', color: 'var(--text)' }
 const selectStyle = { ...inputStyle, cursor: 'pointer' }
-const btnPrimary = { padding: '0.5rem 1rem', background: 'var(--brand)', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }
-const btnSecondary = { padding: '0.5rem 1rem', background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.85rem' }
 const btnDanger = { padding: '0.3rem 0.6rem', background: 'rgba(229,62,62,0.1)', color: 'var(--red)', border: '1px solid rgba(229,62,62,0.2)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem' }
 const btnSmall = { padding: '0.3rem 0.6rem', background: 'var(--card)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem' }
 
@@ -77,6 +75,7 @@ const btnSmall = { padding: '0.3rem 0.6rem', background: 'var(--card)', color: '
 
 export default function SeoResearch() {
   const { activeSite } = useSite()
+  const showToast = useToast()
   const [tab, setTab] = useState('keywords')
   const [keywords, setKeywords] = useState([])
   const [competitors, setCompetitors] = useState([])
@@ -181,14 +180,16 @@ export default function SeoResearch() {
       const method = isEdit ? 'PUT' : 'POST'
       const body = { ...form, site_id: siteId }
       const res = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (res.ok) { setKwModal(null); loadKeywords() }
-    } catch (err) { console.error('Save keyword error:', err) }
+      if (res.ok) { setKwModal(null); loadKeywords(); showToast(isEdit ? 'Keyword updated' : 'Keyword added', 'success') }
+      else showToast('Failed to save keyword', 'error')
+    } catch (err) { showToast('Network error saving keyword', 'error') }
     finally { setSaving(false) }
   }
 
   async function deleteKeyword(id) {
     if (!confirm('Delete this keyword?')) return
-    await authFetch(`${API}/keywords/${id}`, { method: 'DELETE' })
+    const r = await authFetch(`${API}/keywords/${id}`, { method: 'DELETE' })
+    showToast(r.ok ? 'Keyword deleted' : 'Delete failed', r.ok ? 'info' : 'error')
     loadKeywords()
   }
 
@@ -202,14 +203,16 @@ export default function SeoResearch() {
       const method = isEdit ? 'PUT' : 'POST'
       const body = { ...form, site_id: siteId }
       const res = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (res.ok) { setCompModal(null); loadCompetitors() }
-    } catch (err) { console.error('Save competitor error:', err) }
+      if (res.ok) { setCompModal(null); loadCompetitors(); showToast(isEdit ? 'Competitor updated' : 'Competitor added', 'success') }
+      else showToast('Failed to save competitor', 'error')
+    } catch (err) { showToast('Network error saving competitor', 'error') }
     finally { setSaving(false) }
   }
 
   async function deleteCompetitor(id) {
     if (!confirm('Delete this competitor?')) return
-    await authFetch(`${API}/competitors/${id}`, { method: 'DELETE' })
+    const r = await authFetch(`${API}/competitors/${id}`, { method: 'DELETE' })
+    showToast(r.ok ? 'Competitor deleted' : 'Delete failed', r.ok ? 'info' : 'error')
     loadCompetitors()
   }
 
@@ -223,14 +226,16 @@ export default function SeoResearch() {
       const method = isEdit ? 'PUT' : 'POST'
       const body = { ...form, site_id: siteId }
       const res = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (res.ok) { setGapModal(null); loadGaps(); setTab('gaps') }
-    } catch (err) { console.error('Save gap error:', err) }
+      if (res.ok) { setGapModal(null); loadGaps(); setTab('gaps'); showToast(isEdit ? 'Content gap updated' : 'Content gap added', 'success') }
+      else showToast('Failed to save content gap', 'error')
+    } catch (err) { showToast('Network error saving content gap', 'error') }
     finally { setSaving(false) }
   }
 
   async function deleteGap(id) {
     if (!confirm('Delete this content gap?')) return
-    await authFetch(`${API}/gaps/${id}`, { method: 'DELETE' })
+    const r = await authFetch(`${API}/gaps/${id}`, { method: 'DELETE' })
+    showToast(r.ok ? 'Content gap deleted' : 'Delete failed', r.ok ? 'info' : 'error')
     loadGaps()
   }
 
@@ -306,7 +311,7 @@ export default function SeoResearch() {
                 Clear ({activeFilterCount})
               </button>
             )}
-            <button onClick={() => setKwModal('add')} style={btnPrimary}>+ Add Keyword</button>
+            <button onClick={() => setKwModal('add')} className="btn-save">+ Add Keyword</button>
           </div>
 
           <div className="opp-table-wrap">
@@ -362,7 +367,7 @@ export default function SeoResearch() {
       {tab === 'competitors' && (
         <>
           <div style={{ marginBottom: 'var(--sp-3)', textAlign: 'right' }}>
-            <button onClick={() => setCompModal('add')} style={btnPrimary}>+ Add Competitor</button>
+            <button onClick={() => setCompModal('add')} className="btn-save">+ Add Competitor</button>
           </div>
           <div style={{ display: 'grid', gap: 'var(--sp-3)' }}>
             {competitors.map(c => (
@@ -407,7 +412,7 @@ export default function SeoResearch() {
       {tab === 'gaps' && (
         <>
           <div style={{ marginBottom: 'var(--sp-3)', textAlign: 'right' }}>
-            <button onClick={() => setGapModal('add')} style={btnPrimary}>+ Add Gap</button>
+            <button onClick={() => setGapModal('add')} className="btn-save">+ Add Gap</button>
           </div>
           <div className="opp-table-wrap">
             <table className="opp-table">
@@ -495,10 +500,10 @@ function KeywordModal({ open, item, onClose, onSave, saving }) {
         <textarea style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-        <button disabled={saving || !form.keyword.trim()} onClick={() => onSave({ ...form, id: item?.id })} style={{ ...btnPrimary, opacity: saving || !form.keyword.trim() ? 0.5 : 1 }}>
+        <button disabled={saving || !form.keyword.trim()} onClick={() => onSave({ ...form, id: item?.id })} className="btn-save">
           {saving ? 'Saving...' : item ? 'Update' : 'Add Keyword'}
         </button>
-        <button onClick={onClose} style={btnSecondary}>Cancel</button>
+        <button onClick={onClose} className="btn-cancel">Cancel</button>
       </div>
     </Modal>
   )
@@ -540,10 +545,10 @@ function CompetitorModal({ open, item, onClose, onSave, saving }) {
         <textarea style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} rows={2} value={form.opportunity} onChange={e => setForm(f => ({ ...f, opportunity: e.target.value }))} />
       </Field>
       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-        <button disabled={saving || !form.name.trim()} onClick={() => onSave({ ...form, id: item?.id })} style={{ ...btnPrimary, opacity: saving || !form.name.trim() ? 0.5 : 1 }}>
+        <button disabled={saving || !form.name.trim()} onClick={() => onSave({ ...form, id: item?.id })} className="btn-save">
           {saving ? 'Saving...' : item ? 'Update' : 'Add Competitor'}
         </button>
-        <button onClick={onClose} style={btnSecondary}>Cancel</button>
+        <button onClick={onClose} className="btn-cancel">Cancel</button>
       </div>
     </Modal>
   )
@@ -591,10 +596,10 @@ function GapModal({ open, item, onClose, onSave, saving }) {
         <textarea style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
       </Field>
       <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-        <button disabled={saving || !form.topic.trim()} onClick={() => onSave({ ...form, id: item?.id })} style={{ ...btnPrimary, opacity: saving || !form.topic.trim() ? 0.5 : 1 }}>
+        <button disabled={saving || !form.topic.trim()} onClick={() => onSave({ ...form, id: item?.id })} className="btn-save">
           {saving ? 'Saving...' : item ? 'Update' : 'Add Gap'}
         </button>
-        <button onClick={onClose} style={btnSecondary}>Cancel</button>
+        <button onClick={onClose} className="btn-cancel">Cancel</button>
       </div>
     </Modal>
   )

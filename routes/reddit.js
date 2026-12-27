@@ -1,5 +1,17 @@
 import { Router } from 'express'
-import { requireAuth, requireAdmin, sendError } from './_helpers.js'
+import { requireAuth, sendError, vStr, vEnum, vInt } from './_helpers.js'
+
+// Validate + normalize a Reddit post payload (submit / draft / update share it).
+function parsePostInput(body) {
+  return {
+    subreddit: vStr(body.subreddit, 100, true),
+    title: vStr(body.title, 300, true),
+    body: vStr(body.body, 40000),
+    url: vStr(body.url, 2000),
+    post_type: vEnum(body.post_type, ['self', 'link']) ?? 'self',
+    site_id: body.site_id ? vInt(body.site_id, 1) : null,
+  }
+}
 
 /**
  * Reddit API Integration
@@ -150,7 +162,7 @@ export default function redditRoutes(pools) {
     )
     try {
       if (configured) {
-        const token = await getAccessToken()
+        await getAccessToken() // verifies credentials work before probing /me
         const me = await redditFetch('/api/v1/me')
         res.json({ configured: true, connected: true, username: me.name, karma: me.link_karma + me.comment_karma })
       } else {
@@ -182,7 +194,7 @@ export default function redditRoutes(pools) {
 
   // ── Submit Post ──────────────────────────────────────────────────────────────
   r.post('/reddit/submit', requireAuth, async (req, res) => {
-    const { subreddit, title, body, url, post_type, site_id } = req.body
+    const { subreddit, title, body, url, post_type, site_id } = parsePostInput(req.body)
 
     if (!subreddit || !title) {
       return res.status(400).json({ error: 'Subreddit and title are required' })
@@ -231,7 +243,7 @@ export default function redditRoutes(pools) {
 
   // ── Save Draft (don't submit to Reddit yet) ─────────────────────────────────
   r.post('/reddit/drafts', requireAuth, async (req, res) => {
-    const { subreddit, title, body, url, post_type, site_id } = req.body
+    const { subreddit, title, body, url, post_type, site_id } = parsePostInput(req.body)
     if (!subreddit || !title) {
       return res.status(400).json({ error: 'Subreddit and title are required' })
     }
@@ -382,7 +394,8 @@ export default function redditRoutes(pools) {
 
   // ── Update Draft ────────────────────────────────────────────────────────────
   r.put('/reddit/posts/:id', requireAuth, async (req, res) => {
-    const { subreddit, title, body, url, post_type } = req.body
+    const { subreddit, title, body, url, post_type } = parsePostInput(req.body)
+    if (!subreddit || !title) return res.status(400).json({ error: 'Subreddit and title are required' })
     try {
       const [[post]] = await db().query('SELECT status FROM reddit_posts WHERE id = ?', [req.params.id])
       if (!post) return res.status(404).json({ error: 'Post not found' })
@@ -390,7 +403,7 @@ export default function redditRoutes(pools) {
 
       await db().query(
         `UPDATE reddit_posts SET subreddit=?, title=?, body=?, url=?, post_type=? WHERE id=?`,
-        [subreddit, title, body || null, url || null, post_type || 'self', req.params.id]
+        [subreddit, title, body || null, url || null, post_type, req.params.id]
       )
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }

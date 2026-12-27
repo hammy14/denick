@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { authFetch } from '../../context/AuthContext'
 import { API_BASE } from '../../config/api'
 import { useToast } from '../../components/Toast'
+import { useSite } from '../../context/SiteContext'
+import { siteQuery, scopedSiteId, isAllSites } from '../../config/socialScope'
 import ConfirmDialog from '../../components/ConfirmDialog'
 
 const API = `${API_BASE}/api/social`
@@ -26,17 +28,19 @@ export default function SocialMediaManager() {
   const [editing, setEditing] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const showToast = useToast()
+  const { activeSite } = useSite()
 
   async function load() {
     try {
-      const res = await authFetch(`${API}/accounts`)
+      const res = await authFetch(`${API}/accounts${siteQuery(activeSite)}`)
       if (res.ok) setAccounts(await res.json())
     } catch (err) {
       // Silently fail
     }
   }
 
-  useEffect(() => { load() }, [])
+  // Reload when the active site changes (Denick shows all sites).
+  useEffect(() => { load() }, [activeSite])
 
   async function save() {
     if (!editing.handle || !editing.profile_url) return
@@ -71,7 +75,7 @@ export default function SocialMediaManager() {
     <div className="opp-section">
       <div className="opp-header">
         <h3>📱 Social Media Accounts</h3>
-        <button className="btn-save" onClick={() => setEditing({ ...EMPTY, display_order: accounts.length })}>+ Add Account</button>
+        <button className="btn-save" onClick={() => setEditing({ ...EMPTY, display_order: accounts.length, site_id: scopedSiteId(activeSite) })}>+ Add Account</button>
       </div>
 
       {/* Footer Preview */}
@@ -79,7 +83,7 @@ export default function SocialMediaManager() {
         <div style={{ marginBottom: 'var(--sp-4)', padding: 'var(--sp-3) var(--sp-4)', background: 'var(--gray-50)', borderRadius: 'var(--radius)', border: '1px solid var(--border)' }}>
           <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: 'var(--sp-2)' }}>Footer Preview</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>CardSparky · {new Date().getFullYear()}</span>
+            <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{isAllSites(activeSite) ? 'All Sites' : (activeSite?.name || 'Site')} · {new Date().getFullYear()}</span>
             <div style={{ display: 'flex', gap: 'var(--sp-2)' }}>
               {activeAccounts.map(a => {
                 const p = PLATFORMS.find(p => p.value === a.platform)
@@ -132,7 +136,7 @@ export default function SocialMediaManager() {
       {/* Edit/Add Panel */}
       {editing && (
         <div className="panel-overlay" onClick={e => e.target === e.currentTarget && setEditing(null)}>
-          <div className="panel" role="dialog" aria-modal="true">
+          <div className="panel" role="dialog" aria-modal="true" style={{ width: 520, maxWidth: '95vw' }}>
             <div className="panel-header">
               <h3>{editing.id ? 'Edit Account' : 'Add Social Account'}</h3>
               <button className="panel-close" onClick={() => setEditing(null)}>✕</button>

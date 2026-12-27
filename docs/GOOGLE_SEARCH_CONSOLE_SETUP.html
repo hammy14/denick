@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Google Search Console API — Setup Guide</title>
+<style>
+  @page { size: letter; margin: 0.6in 0.55in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 11px; line-height: 1.5; margin: 0; }
+  h1 { font-size: 20px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 14px; margin: 18px 0 6px; padding-bottom: 4px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 12px; margin: 12px 0 4px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 10.5px; margin: 0 0 10px; }
+  p { margin: 5px 0; }
+  ol { margin: 6px 0; padding-left: 20px; }
+  ol li { margin: 5px 0; }
+  ul { margin: 4px 0; padding-left: 18px; }
+  code { background: #eef1f5; padding: 1px 4px; border-radius: 3px; font-size: 10px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  pre { background: #0b1f3a; color: #e8eef7; padding: 10px 12px; border-radius: 6px; font-size: 10px; line-height: 1.5; overflow: hidden; white-space: pre-wrap; margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
+  th, td { border: 1px solid #d5dae2; padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  .box { background: #f3f8ff; border: 1px solid #cfe0fb; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+  .warn { background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; padding: 8px 12px; margin: 8px 0; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .muted { color: #5b6472; }
+  .chk { font-family: ui-monospace, monospace; }
+  .foot { margin-top: 14px; color: #5b6472; font-size: 9px; border-top: 1px solid #d5dae2; padding-top: 6px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>Google Search Console API — Setup Guide</h1>
+<p class="sub">One-time setup to give the Denick admin portal live SEO data (search queries, clicks, impressions, position, indexing) from Google — <b>free</b>. Supports task #2164.</p>
+
+<div class="box">
+<b>Does one setup cover all my sites? Yes.</b> You create <b>one</b> Google Cloud project and <b>one</b> service account. You reuse its single credential for every site. Per site you only do two quick things in Search Console: <b>verify the domain</b> and <b>add the service-account email as a user</b>. Everything is free (the API has generous free quotas).
+</div>
+
+<div class="grp">
+<h2>What you'll end up with</h2>
+<ul>
+  <li>A service-account email, e.g. <code>denick-seo@your-project.iam.gserviceaccount.com</code></li>
+  <li>A private key (from a downloaded JSON file)</li>
+  <li>Two values set in the server <code>.env</code>: <code>GSC_CLIENT_EMAIL</code> and <code>GSC_PRIVATE_KEY</code></li>
+  <li>Each site's property in Search Console with that service account added as a user</li>
+</ul>
+<p>Then tell Kiro and the live data pull turns on for every connected site.</p>
+</div>
+
+<div class="grp">
+<h2>Part A — Create the Google Cloud project + enable the API (~5 min)</h2>
+<ol>
+  <li>Go to <code>https://console.cloud.google.com</code> and sign in with the Google account that will own this.</li>
+  <li>Top bar → project dropdown → <b>New Project</b>. Name it e.g. <b>Denick SEO</b> → <b>Create</b>. Select it once created.</li>
+  <li>Go to <code>https://console.cloud.google.com/apis/library</code>, search <b>“Google Search Console API”</b>, open it, click <b>Enable</b>.</li>
+</ol>
+</div>
+
+<div class="grp">
+<h2>Part B — Create the service account + download its key (~5 min)</h2>
+<ol>
+  <li>Go to <b>APIs &amp; Services → Credentials</b> (<code>https://console.cloud.google.com/apis/credentials</code>).</li>
+  <li><b>Create credentials → Service account</b>. Name it <b>denick-seo</b> → <b>Create and continue</b>. You can skip the optional role/grant steps → <b>Done</b>.</li>
+  <li>Click the new service account → <b>Keys</b> tab → <b>Add key → Create new key → JSON → Create</b>. A <code>.json</code> file downloads. <b>Keep it private.</b></li>
+  <li>Open that JSON. You'll use two fields: <code>client_email</code> and <code>private_key</code>.</li>
+</ol>
+<div class="warn"><b>Treat the key like a password.</b> Don't commit it to git or paste it in chat. Only put it in the server <code>.env</code> (below).</div>
+</div>
+
+<div class="grp">
+<h2>Part C — Put the credentials in the server .env</h2>
+<p>On the server (<code>~/denick-app/.env</code>), add the two values from the JSON. The private key contains <code>\n</code> line breaks — keep them escaped and wrap the whole value in double quotes:</p>
+<pre>GSC_CLIENT_EMAIL=denick-seo@your-project.iam.gserviceaccount.com
+GSC_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nMIIEv...big...blob...\n-----END PRIVATE KEY-----\n"</pre>
+<p class="muted">Tip: copy the <code>private_key</code> value straight from the JSON (it already has the <code>\n</code> escapes). Then restart the API. You can send me the service-account <b>email</b> only (it's not secret); keep the key on the server.</p>
+</div>
+
+<div class="grp">
+<h2>Part D — Verify each site + add the service account (per site, ~3 min each)</h2>
+<p>Do this once per site at <code>https://search.google.com/search-console</code>, signed in as yourself:</p>
+<ol>
+  <li><b>Add property.</b> Choose <b>Domain</b> (recommended — covers http/https + all subdomains). Enter the bare domain, e.g. <code>cardsparky.com</code>.</li>
+  <li><b>Verify ownership</b> via the <b>DNS TXT record</b> Google gives you — add it in your domain's DNS (GoDaddy/cPanel). <span class="muted">Alternative if DNS is a hassle: use a <b>URL-prefix</b> property and the <b>HTML file</b> method — I can deploy the verification file to the site's web root for you.</span></li>
+  <li>Once verified, open that property → <b>Settings → Users and permissions → Add user</b>.</li>
+  <li>Paste the <b>service-account email</b> (<code>…iam.gserviceaccount.com</code>) and set permission to <b>Full</b> (or <b>Restricted</b> — enough to read data) → <b>Add</b>.</li>
+</ol>
+<p>Repeat for each site below. Same service-account email every time.</p>
+
+<h3>Your sites — track progress</h3>
+<table>
+  <tr><th style="width:26%">Site</th><th style="width:26%">Domain</th><th>Property added</th><th>Verified</th><th>Service acct added</th></tr>
+  <tr><td>CardSparky</td><td>cardsparky.com</td><td class="chk">[ ]</td><td class="chk">[ ]</td><td class="chk">[ ]</td></tr>
+  <tr><td>CaseCipher</td><td>casecipher.com</td><td class="chk">[ ]</td><td class="chk">[ ]</td><td class="chk">[ ]</td></tr>
+  <tr><td>Denick</td><td>denick.com</td><td class="chk">[ ]</td><td class="chk">[ ]</td><td class="chk">[ ]</td></tr>
+  <tr><td>SoccerBeacon</td><td>soccerbeacon.com</td><td class="chk">[ ]</td><td class="chk">[ ]</td><td class="chk">[ ]</td></tr>
+  <tr><td>CardVaultIndex</td><td>cardvaultindex.com</td><td class="chk">[ ]</td><td class="chk">[ ]</td><td class="chk">[ ]</td></tr>
+  <tr><td>Dark History America</td><td>darkhistoryamerica.com</td><td class="chk">[ ]</td><td class="chk">[ ]</td><td class="chk">[ ]</td></tr>
+</table>
+<p class="muted">Note: Dark History America is served as an add-on domain, but it still gets its own Search Console property like the others.</p>
+</div>
+
+<div class="grp">
+<h2>Part E — Hand it back to Kiro</h2>
+<ol>
+  <li>Confirm <code>GSC_CLIENT_EMAIL</code> + <code>GSC_PRIVATE_KEY</code> are set on the server and the API restarted.</li>
+  <li>Confirm the service account is added to each site property you want connected.</li>
+  <li>Tell Kiro "GSC is set up" (send the service-account email). Kiro verifies via <code>GET /api/seo/gsc/status</code>, then wires the live data pull (Search Analytics: queries, clicks, impressions, avg position; plus indexing/coverage) into SEO Research &amp; Audit, and marks task #2164 Done.</li>
+</ol>
+<div class="box"><span class="ok">That's it.</span> One project, one service account, reused across every site. Free. The only per-site work is the quick verify + add-user step in Part D.</div>
+</div>
+
+<div class="grp">
+<h2>FAQ</h2>
+<table>
+  <tr><th style="width:30%">Question</th><th>Answer</th></tr>
+  <tr><td>Is it really free?</td><td>Yes. Search Console and its API are free, with generous daily quotas well beyond this use.</td></tr>
+  <tr><td>One account for all sites?</td><td>Yes — one service account, added as a user to each property. No per-site credentials.</td></tr>
+  <tr><td>Do I need a credit card / billing?</td><td>No. The Search Console API doesn't require billing enabled.</td></tr>
+  <tr><td>Domain vs URL-prefix property?</td><td>Domain (DNS-verified) is best — it covers www/non-www, http/https, and subdomains in one. Use URL-prefix + HTML file only if DNS is inconvenient.</td></tr>
+  <tr><td>How long until data appears?</td><td>Verified sites start accumulating data immediately; Search Console typically shows 2–3 days of history initially and backfills up to 16 months over time.</td></tr>
+</table>
+</div>
+
+<p class="foot">Denick admin portal · Google Search Console API setup · supports task #2164. Keep the service-account JSON key private (server <code>.env</code> only).</p>
+</body>
+</html>

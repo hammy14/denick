@@ -89,6 +89,19 @@ async function ensureSeoTables(pool) {
   // Add keyword_id column to gaps if not exists (Task 1893)
   await pool.query(`ALTER TABLE seo_gaps ADD COLUMN keyword_id INT DEFAULT NULL`).catch(() => {})
   await pool.query(`ALTER TABLE seo_gaps ADD INDEX idx_keyword_id (keyword_id)`).catch(() => {})
+
+  // Per-site audit checklist state (replaces per-browser localStorage).
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS seo_audit_state (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      site_id INT NOT NULL,
+      item_key VARCHAR(191) NOT NULL,
+      checked TINYINT(1) DEFAULT 0,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_site_item (site_id, item_key),
+      INDEX idx_site_id (site_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+  `).catch(() => {})
 }
 
 // ── Route Factory ─────────────────────────────────────────────────────────────
@@ -96,6 +109,7 @@ async function ensureSeoTables(pool) {
 // Simple in-memory cache with TTL (Task 1900)
 const cache = new Map()
 const CACHE_TTL = 5 * 60 * 1000 // 5 minutes
+const CACHE_MAX = 200 // hard cap so a rotating set of query strings can't grow the cache unbounded
 
 function getCached(key) {
   const entry = cache.get(key)
@@ -105,6 +119,12 @@ function getCached(key) {
 }
 
 function setCache(key, data) {
+  // Map preserves insertion order; evict oldest entries once over the cap.
+  while (cache.size >= CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
   cache.set(key, { data, ts: Date.now() })
 }
 
@@ -112,6 +132,18 @@ function invalidateCache(prefix) {
   for (const key of cache.keys()) {
     if (key.startsWith(prefix)) cache.delete(key)
   }
+}
+
+// Validate an optional target date. Returns null for empty, the YYYY-MM-DD
+// string if valid, or undefined (the "invalid" marker) so callers can 400.
+function parseDateOrNull(val) {
+  if (val == null || val === '') return null
+  const s = String(val).trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined
+  const [y, m, d] = s.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) return undefined
+  return s
 }
 
 export default function seoResearchRoutes(pools) {
@@ -362,10 +394,11 @@ export default function seoResearchRoutes(pools) {
     const page = vStr(req.body.page, 500)
     const priority = vEnum(req.body.priority, ['High', 'Medium', 'Low']) ?? 'Medium'
     const assigned_to = vStr(req.body.assigned_to, 100)
-    const target_date = req.body.target_date || null
+    const target_date = parseDateOrNull(req.body.target_date)
     const notes = vStr(req.body.notes, 2000)
 
     if (!site_id || !topic) return res.status(400).json({ error: 'site_id and topic required' })
+    if (target_date === undefined) return res.status(400).json({ error: 'target_date must be a valid date (YYYY-MM-DD)' })
 
     try {
       const [result] = await db().query(
@@ -386,10 +419,11 @@ export default function seoResearchRoutes(pools) {
     const page = vStr(req.body.page, 500)
     const priority = vEnum(req.body.priority, ['High', 'Medium', 'Low']) ?? 'Medium'
     const assigned_to = vStr(req.body.assigned_to, 100)
-    const target_date = req.body.target_date || null
+    const target_date = parseDateOrNull(req.body.target_date)
     const notes = vStr(req.body.notes, 2000)
 
     if (!topic) return res.status(400).json({ error: 'topic required' })
+    if (target_date === undefined) return res.status(400).json({ error: 'target_date must be a valid date (YYYY-MM-DD)' })
 
     try {
       await db().query(
@@ -427,7 +461,7 @@ export default function seoResearchRoutes(pools) {
       // Keyword stats
       const [kwByVolume] = await db().query(`SELECT volume, COUNT(*) as cnt FROM seo_keywords ${siteWhere} GROUP BY volume`, params)
       const [kwByDifficulty] = await db().query(`SELECT difficulty, COUNT(*) as cnt FROM seo_keywords ${siteWhere} GROUP BY difficulty`, params)
-      const [kwByIntent] = await db().query(`SELECT intent, COUNT(*) as cnt FROM seo_keywords ${siteWhere} GROUP BY intent ORDER BY cnt DESC`, params)
+      const [kwByIntent] = await db().query(`SELECT COALESCE(NULLIF(intent, ''), 'Unspecified') AS intent, COUNT(*) as cnt FROM seo_keywords ${siteWhere} GROUP BY COALESCE(NULLIF(intent, ''), 'Unspecified') ORDER BY cnt DESC`, params)
       const [kwTotal] = await db().query(`SELECT COUNT(*) as total FROM seo_keywords ${siteWhere}`, params)
       const [kwUnmapped] = await db().query(`SELECT COUNT(*) as cnt FROM seo_keywords ${siteWhere ? siteWhere + " AND (page = '' OR page IS NULL)" : "WHERE (page = '' OR page IS NULL)"}`, params)
 
@@ -516,6 +550,7 @@ export default function seoResearchRoutes(pools) {
         [id, position]
       )
 
+      invalidateCache('kw_')
       res.json({ ok: true, previous: prevPos, current: position })
     } catch (err) { sendError(res, err) }
   })
@@ -525,17 +560,31 @@ export default function seoResearchRoutes(pools) {
     const updates = req.body.updates // [{id, position}]
     if (!Array.isArray(updates) || !updates.length) return res.status(400).json({ error: 'updates array required' })
 
+    let conn
     try {
       let updated = 0
-      for (const u of updates) {
-        const id = vInt(u.id, 1)
-        const position = vInt(u.position, 0, 1000)
-        await db().query('UPDATE seo_keywords SET previous_position = position, position = ? WHERE id = ?', [position, id])
-        await db().query('INSERT INTO seo_keyword_history (keyword_id, position) VALUES (?, ?)', [id, position])
-        updated++
+      conn = await db().getConnection()
+      await conn.beginTransaction()
+      try {
+        for (const u of updates) {
+          const id = vInt(u.id, 1)
+          const position = vInt(u.position, 0, 1000)
+          await conn.query('UPDATE seo_keywords SET previous_position = position, position = ? WHERE id = ?', [position, id])
+          await conn.query('INSERT INTO seo_keyword_history (keyword_id, position) VALUES (?, ?)', [id, position])
+          updated++
+        }
+        await conn.commit()
+      } catch (loopErr) {
+        await conn.rollback()
+        throw loopErr
       }
+      invalidateCache('kw_')
       res.json({ ok: true, updated })
-    } catch (err) { sendError(res, err) }
+    } catch (err) {
+      sendError(res, err)
+    } finally {
+      if (conn) conn.release()
+    }
   })
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -653,27 +702,53 @@ export default function seoResearchRoutes(pools) {
       return res.status(400).json({ error: 'site_id and rows array required' })
     }
 
+    let conn
     try {
+      // Existing keywords for this site, lowercased, so re-imports don't duplicate.
+      const [existingRows] = await db().query('SELECT keyword FROM seo_keywords WHERE site_id = ?', [site_id])
+      const seen = new Set(existingRows.map(x => x.keyword.trim().toLowerCase()))
+
       let created = 0
-      let errors = []
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i]
-        const keyword = vStr(row.keyword, 255, true)
-        if (!keyword) { errors.push({ row: i + 1, error: 'Missing keyword' }); continue }
+      let skipped = 0
+      const errors = []
 
-        const volume = vEnum(row.volume, ['High', 'Medium', 'Low']) ?? 'Medium'
-        const difficulty = vEnum(row.difficulty, ['High', 'Medium', 'Low']) ?? 'Medium'
-        const intent = vStr(row.intent, 100) || ''
-        const page = vStr(row.page, 500) || ''
+      conn = await db().getConnection()
+      await conn.beginTransaction()
+      try {
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i]
+          const keyword = vStr(row.keyword, 255, true)
+          if (!keyword) { errors.push({ row: i + 1, error: 'Missing keyword' }); continue }
 
-        await db().query(
-          'INSERT INTO seo_keywords (site_id, keyword, volume, difficulty, intent, page) VALUES (?,?,?,?,?,?)',
-          [site_id, keyword, volume, difficulty, intent, page]
-        )
-        created++
+          // Skip duplicates of an existing keyword or an earlier row in this batch.
+          const dedupeKey = keyword.trim().toLowerCase()
+          if (seen.has(dedupeKey)) { skipped++; continue }
+          seen.add(dedupeKey)
+
+          const volume = vEnum(row.volume, ['High', 'Medium', 'Low']) ?? 'Medium'
+          const difficulty = vEnum(row.difficulty, ['High', 'Medium', 'Low']) ?? 'Medium'
+          const intent = vStr(row.intent, 100) || ''
+          const page = vStr(row.page, 500) || ''
+
+          await conn.query(
+            'INSERT INTO seo_keywords (site_id, keyword, volume, difficulty, intent, page) VALUES (?,?,?,?,?,?)',
+            [site_id, keyword, volume, difficulty, intent, page]
+          )
+          created++
+        }
+        await conn.commit()
+      } catch (loopErr) {
+        await conn.rollback() // all-or-nothing: a mid-import failure leaves no partial write
+        throw loopErr
       }
-      res.json({ ok: true, created, errors, total: rows.length })
-    } catch (err) { sendError(res, err) }
+
+      invalidateCache('kw_')
+      res.json({ ok: true, created, skipped, errors, total: rows.length })
+    } catch (err) {
+      sendError(res, err)
+    } finally {
+      if (conn) conn.release()
+    }
   })
 
   // Export keywords as JSON (frontend converts to CSV)
@@ -696,6 +771,138 @@ export default function seoResearchRoutes(pools) {
       const [rows] = await db().query(`SELECT topic, status, page, priority, assigned_to, target_date FROM seo_gaps ${where} ORDER BY topic ASC`, params)
       res.json(rows)
     } catch (err) { sendError(res, err) }
+  })
+
+  // ── Audit checklist state (per-site, server-persisted) ──────────────────────
+  // Returns a { item_key: true } map of checked items for the site.
+  r.get('/seo/audit', requireAuth, async (req, res) => {
+    try {
+      const site_id = vInt(req.query.site_id, 1)
+      if (!site_id) return res.json({})
+      const [rows] = await db().query('SELECT item_key, checked FROM seo_audit_state WHERE site_id = ?', [site_id])
+      const map = {}
+      rows.forEach(r2 => { if (r2.checked) map[r2.item_key] = true })
+      res.json(map)
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Upsert one item's checked state.
+  r.put('/seo/audit', requireAuth, async (req, res) => {
+    try {
+      const site_id = vInt(req.body.site_id, 1)
+      const item_key = vStr(req.body.item_key, 191, true)
+      const checked = req.body.checked ? 1 : 0
+      if (!site_id || !item_key) return res.status(400).json({ error: 'site_id and item_key required' })
+      await db().query(
+        'INSERT INTO seo_audit_state (site_id, item_key, checked) VALUES (?,?,?) ON DUPLICATE KEY UPDATE checked = VALUES(checked)',
+        [site_id, item_key, checked]
+      )
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Reset (clear) a site's audit checklist.
+  r.delete('/seo/audit', requireAuth, async (req, res) => {
+    try {
+      const site_id = vInt(req.query.site_id, 1)
+      if (!site_id) return res.status(400).json({ error: 'site_id required' })
+      await db().query('DELETE FROM seo_audit_state WHERE site_id = ?', [site_id])
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Real on-page audit (crawler) ────────────────────────────────────────────
+  // Fetches the site's robots.txt + sitemap.xml and a capped set of pages, then
+  // checks on-page SEO basics. Live, free, no external accounts. (#2166)
+  async function fetchWithTimeout(url, ms = 10000) {
+    const ac = new AbortController()
+    const t = setTimeout(() => ac.abort(), ms)
+    try {
+      const r = await fetch(url, { signal: ac.signal, redirect: 'follow', headers: { 'User-Agent': 'DenickSEOAudit/1.0' } })
+      const text = await r.text()
+      return { status: r.status, text, finalUrl: r.url }
+    } catch (e) { return { status: 0, text: '', error: e.message } }
+    finally { clearTimeout(t) }
+  }
+
+  r.get('/seo/audit/scan', requireAuth, async (req, res) => {
+    try {
+      const site_id = vInt(req.query.site_id, 1)
+      if (!site_id) return res.status(400).json({ error: 'site_id required' })
+      const [[site]] = await db().query('SELECT name, domain FROM sites WHERE id = ?', [site_id])
+      if (!site?.domain) return res.status(400).json({ error: 'That site has no domain configured.' })
+      const base = `https://${String(site.domain).replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
+      const findings = []
+      const add = (severity, area, url, issue) => findings.push({ severity, area, url, issue })
+
+      const robots = await fetchWithTimeout(`${base}/robots.txt`)
+      if (robots.status !== 200) add('high', 'robots.txt', `${base}/robots.txt`, `robots.txt not reachable (status ${robots.status})`)
+
+      const sm = await fetchWithTimeout(`${base}/sitemap.xml`)
+      let urls = [base]
+      if (sm.status === 200) {
+        const locs = [...sm.text.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1].trim()).filter(u => /^https?:\/\//.test(u))
+        urls = [base, ...locs]
+      } else {
+        add('high', 'sitemap.xml', `${base}/sitemap.xml`, `sitemap.xml not reachable (status ${sm.status})`)
+      }
+      urls = [...new Set(urls)].slice(0, 12)
+
+      const { JSDOM } = await import('jsdom')
+      const pages = []
+      for (const u of urls) {
+        const pg = await fetchWithTimeout(u)
+        if (pg.status !== 200) { add('high', 'page', u, `Returned status ${pg.status || 'error'}`); pages.push({ url: u, status: pg.status }); continue }
+        let doc
+        try { doc = new JSDOM(pg.text).window.document } catch { add('low', 'page', u, 'Could not parse HTML'); continue }
+        const title = doc.querySelector('title')?.textContent?.trim() || ''
+        const metaDesc = doc.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() || ''
+        const h1s = doc.querySelectorAll('h1').length
+        const canonical = !!doc.querySelector('link[rel="canonical"]')
+        const robotsMeta = doc.querySelector('meta[name="robots"]')?.getAttribute('content') || ''
+        const og = !!doc.querySelector('meta[property="og:title"]') && !!doc.querySelector('meta[property="og:image"]')
+        const imgsNoAlt = [...doc.querySelectorAll('img')].filter(i => !i.getAttribute('alt')).length
+        if (!title) add('critical', 'title', u, 'Missing <title>')
+        else if (title.length > 60) add('low', 'title', u, `Title ${title.length} chars (>60 may truncate in SERPs)`)
+        else if (title.length < 15) add('low', 'title', u, `Title only ${title.length} chars`)
+        if (!metaDesc) add('high', 'meta', u, 'Missing meta description')
+        else if (metaDesc.length > 160) add('low', 'meta', u, `Meta description ${metaDesc.length} chars (>160)`)
+        if (h1s === 0) add('high', 'h1', u, 'No <h1>')
+        else if (h1s > 1) add('medium', 'h1', u, `${h1s} <h1> tags (should be exactly 1)`)
+        if (!canonical) add('medium', 'canonical', u, 'No canonical tag')
+        if (/noindex/i.test(robotsMeta)) add('critical', 'robots', u, 'Page is set to noindex')
+        if (!og) add('low', 'social', u, 'Missing Open Graph title/image')
+        if (imgsNoAlt > 0) add('low', 'images', u, `${imgsNoAlt} image(s) missing alt text`)
+        pages.push({ url: u, status: 200, titleLen: title.length, metaDescLen: metaDesc.length, h1s, canonical, imgsNoAlt })
+      }
+
+      const sevRank = { critical: 0, high: 1, medium: 2, low: 3 }
+      findings.sort((a, b) => sevRank[a.severity] - sevRank[b.severity])
+      res.json({ site: site.name, base, robotsOk: robots.status === 200, sitemapOk: sm.status === 200, pagesScanned: pages.length, findings, scannedAt: new Date().toISOString() })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // ── Google Search Console connection status (#2164) ─────────────────────────
+  // Service-account model: set GSC_CLIENT_EMAIL + GSC_PRIVATE_KEY in the env and
+  // add that service-account email as a user on each site's GSC property. Until
+  // those exist, this reports "not configured" with the setup steps. The live
+  // data pull (Search Analytics API) is wired once credentials are present.
+  r.get('/seo/gsc/status', requireAuth, (req, res) => {
+    const configured = !!(process.env.GSC_CLIENT_EMAIL && process.env.GSC_PRIVATE_KEY)
+    res.json({
+      provider: 'Google Search Console',
+      configured,
+      message: configured
+        ? 'Service account credentials present. Ensure the service-account email is added to each site property in GSC.'
+        : 'Not configured. Google Search Console is free but needs a one-time setup.',
+      setup: [
+        'Create a Google Cloud project (free) and enable the "Google Search Console API".',
+        'Create a Service Account; download its JSON key.',
+        'Set GSC_CLIENT_EMAIL and GSC_PRIVATE_KEY in the server .env from that key.',
+        'In Search Console, verify each site property and add the service-account email as a Full/Restricted user.',
+        'Then the live data pull (queries, clicks, impressions, position, indexing) activates.',
+      ],
+    })
   })
 
   return r

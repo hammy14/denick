@@ -38,12 +38,12 @@ When given task IDs to work (e.g., "work tasks 1887 to 1891"):
 
 1. **Query tasks** from `tex7275_ProjectTracker` to get full details (title, description, plan, phase, priority, size, status)
 2. **Confirm the batch** — list the tasks in execution order (by phase, then id) and show their current status, then start. Skip any already marked `Done`. Flag any already `In Progress` (a prior session may have started them).
-3. **Mark In Progress + start timer** — set the current task to `In Progress` BEFORE writing code, and record a start timestamp (`Date.now()`). This is the cross-session breadcrumb: any future session can resume by querying which tasks are `In Progress` vs `Backlog` vs `Done`.
+3. **Mark In Progress (starts the server clock)** — set the current task to `In Progress` BEFORE writing code. The server anchors timing with its own clock, so no local start timestamp is kept. This is also the cross-session breadcrumb: any future session resumes by querying which tasks are `In Progress` vs `Backlog` vs `Done` (and reads the persisted `accumulated_seconds`).
 4. **Read relevant code** before writing — understand existing patterns, imports, and styles
 5. **Implement** following the `plan` field as a guide
-6. **Validate** — run `node scripts/validate-syntax.js` and `node scripts/validate-frontend.js` after changes
+6. **Validate** — run `node scripts/validate-syntax.js` and `node scripts/validate-frontend.js` after changes. For frontend (`.jsx`) changes, also run `npx vite build` — it catches import/JSX/compile errors the syntax check misses. (`npx eslint <file>` is optional; judge new findings against the file's existing baseline rather than failing on pre-existing warnings.)
 7. **Test** — run database queries or quick node scripts to verify it works
-8. **Mark Done + record actual_hours** — compute elapsed time since the start timestamp, convert to hours, and write it to `actual_hours` while setting status to `Done` (via `PUT /pt/tasks/:id/progress`). Mark one task done before starting the next so progress is always accurate.
+8. **Mark Done (records measured actual_hours)** — set status to `Done` via `PUT /pt/tasks/:id/progress`; the server banks the final interval and writes the measured `actual_hours` automatically (pass an explicit value only to override). Mark one task done before starting the next so progress is always accurate.
 9. **Report** — after each task, post a one-line status (see Progress Reporting below)
 10. **Final summary** — when the batch finishes, post the summary block
 
@@ -51,6 +51,49 @@ When given task IDs to work (e.g., "work tasks 1887 to 1891"):
 If a task can't be completed (blocked, ambiguous, or validation keeps failing after a real fix attempt), leave it `In Progress`, stop the batch, and report what's blocking. Do not mark it `Done` and do not silently skip ahead.
 
 ---
+
+## Scope: one project, one site per run
+
+Each `#work-tasks` invocation works tasks from **one project for one site.** When you query the batch (step 1), check every task's `project_id` and the project's `site_id`:
+
+- If the requested IDs **span multiple projects or multiple sites**, stop and confirm which one to work — list what you found (e.g. "2590–2594 are project #131/Denick, but 2600 is project #140/CardSparky"). Don't silently work across boundaries.
+- State the resolved project + site before starting ("Working project #131 · Denick / id 3").
+
+## Target repository & validation (don't assume Denick)
+
+The task's **site** determines which repository you edit and how you validate. Map `site_id` → repo:
+
+| site_id | Site | Repository |
+|---------|------|------------|
+| 1 | CardSparky | `/Users/endimac/cardsparky` |
+| 2 | CaseCipher | `/Users/endimac/casecipher` |
+| 3 | Denick | `/Users/endimac/denick` |
+| 4 | SoccerBeacon | `/Users/endimac/soccerbeacon` (`frontend/` + `backend/`) |
+| 5 | CardVaultIndex | `/Users/endimac/cardvaultindex` |
+| 6 | Dark History America | `/Users/endimac/darkhistoryamerica` |
+| 9 | CoachEric | `/Users/endimac/coacheric` |
+
+- **Edit the target site's repo**, not Denick — unless the task is about the admin portal itself (Project Tracker, site registry, steering), which lives in Denick regardless of the task's `site_id`.
+- **Derive validation from that repo**, don't assume Denick's scripts exist elsewhere. Check the repo's `package.json` scripts: use its `lint`/`build`/`test` (e.g. `npm run build`, `npm run lint`). Denick's `node scripts/validate-syntax.js` / `validate-frontend.js` only exist in Denick.
+- The Project Tracker API, its `.env`, and progress/creation scripts always run from **Denick** (that's where the tracker lives), even when the code you edit is in another site's repo.
+
+## Git preflight & change safety
+
+Before editing a repo, run `git status` (and `git diff --stat`) there and **report any pre-existing uncommitted changes** — they may be another session's in-progress work.
+
+- **Never** run destructive git: no `git reset --hard`, `git checkout -- .`, `git stash`, force-push, or branch switching. Don't revert or "clean up" changes you didn't make.
+- Touch only the files your task needs. No unrelated reformatting, dependency bumps, or opportunistic cleanup in the same run.
+- If your task conflicts with existing uncommitted work, stop and flag it rather than overwriting.
+
+## Task states & completion evidence
+
+Use states meaningfully (they drive timing and cross-session resume):
+
+- **In Progress** — actively being worked this session (server clock running).
+- **Blocked** — waiting on a dependency (missing API field, another task, an external answer). Record what it's blocked on.
+- **Manual** — needs a human to do something outside Kiro (DNS/cPanel change, OAuth setup, a decision). Record what the human must do.
+- **In Review** — implemented, awaiting validation/approval.
+- **Done** — only after the task's **acceptance criteria are met and verified.** Record concrete evidence in the `done` field: which validation ran and passed (build/lint/test), and the observed result that satisfies the "Done when:" criterion (endpoint status, query result, page behavior). "Looks done" is not evidence.
 
 ## Resuming Across Sessions
 
@@ -188,20 +231,27 @@ async function ptPut(path, body) {
   if (!res.ok) throw new Error(`${path} failed: ${(await res.json()).error || res.status}`)
 }
 
-// When starting a task
-const startedAt = Date.now()
+// Start (or resume) — the SERVER anchors the timing clock with its own NOW().
+// No local start timestamp is kept; timing survives a new session.
 await ptPut(`/pt/tasks/${taskId}/progress`, { status: 'In Progress' })
 
-// When the task is done and validated
-const actualHours = Math.max(0.05, Math.round((Date.now() - startedAt) / 3600000 * 100) / 100)
-await ptPut(`/pt/tasks/${taskId}/progress`, { status: 'Done', actual_hours: actualHours })
+// Pause / block / hand off — banks the measured interval, stops the clock.
+await ptPut(`/pt/tasks/${taskId}/progress`, { status: 'Blocked' }) // or 'Manual', 'In Review'
+
+// Done — omit actual_hours to record the MEASURED time; the server derives it
+// from accumulated_seconds. Pass actual_hours ONLY to override.
+await ptPut(`/pt/tasks/${taskId}/progress`, { status: 'Done' })
+// The response includes { timing: { running, accumulated_seconds, actual_hours } }.
 ```
 
-### Timing rules
-- **est_hours is never touched here** — it's the human estimate set at creation. Only write `actual_hours`.
-- `actual_hours` = real wall-clock time from marking `In Progress` to `Done`, in decimal hours (e.g., 15 min = `0.25`, 6 min = `0.1`).
-- Round to 2 decimals; floor at `0.05` so very fast tasks still record a non-zero value.
-- The `/pt/tasks/:id/progress` endpoint updates only status / actual_hours / done — it never clobbers other task fields.
+Or just use the helper: `node scripts/pt-progress.js start|pause|done|status <taskId> [hours]`.
+
+### Timing rules (server-measured, persisted)
+- Timing is **measured and stored on the server** (`started_at`, `work_started_at`, `accumulated_seconds` on the task), using the **database clock** — never a local `Date.now()`. This is what makes `actual_hours` survive a new Kiro session and immune to client/server clock skew.
+- The clock only runs while a task is **In Progress**. Moving to any other status banks the current interval; **Blocked/Manual time is not counted**. Entering In Progress again re-anchors the clock (a prior session's abandoned open interval is discarded, so idle gaps aren't counted).
+- **est_hours is never touched** — it's the human estimate. Only `actual_hours` is written, and on Done it defaults to the measured time (floored at `0.05`). Pass an explicit `actual_hours` only to override (e.g. correcting an obviously wrong measurement).
+- **Resuming across sessions:** call `status` (or read the task) to see `running` + `accumulated_seconds`; then `start` to resume and `done` to finish — you never invent a start time.
+- `/pt/tasks/:id/progress` validates the task exists (404 otherwise), only accepts a valid status, and updates status/timing/actual_hours/done without clobbering other fields.
 
 ### Reading task details
 Querying the DB directly for read-only details is fine (faster than the API for bulk reads):
@@ -221,6 +271,6 @@ const [tasks] = await pool.query('SELECT * FROM tasks WHERE id BETWEEN ? AND ? O
 
 - **Encoding**: Don't use Unicode arrows (→) or special chars in data going to DB — use ASCII alternatives
 - **Cache**: The global `cacheMiddleware` caches GET responses for 60s. Write operations invalidate matching paths.
-- **Site ID**: Always pass `site_id` in queries. Sites: 1=CardSparky, 2=CaseCipher, 3=Denick, 4=SoccerBeacon, 5=CardVaultIndex, 6=Dark History America
+- **Site ID**: Always pass `site_id` in queries. Sites: 1=CardSparky, 2=CaseCipher, 3=Denick, 4=SoccerBeacon, 5=CardVaultIndex, 6=Dark History America, 9=CoachEric
 - **Pool names**: Use the full DB name as pool key: `pools['tex7275_Auth']`, `pools['tex7275_ProjectTracker']`
 - **ENUM mismatches**: Always check DB column ENUMs match what the code sends. The `vEnum` helper returns null if value not in list, defaulting to the `??` fallback.

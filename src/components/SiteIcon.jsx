@@ -24,6 +24,7 @@ const SITE_EMOJI = {
   4: '⚽', // SoccerBeacon
   5: '🔐', // CardVaultIndex
   6: '📚', // Dark History America
+  9: '🎯', // CoachEric
 }
 
 // Convert a site name to the slug used for bundled SVG filenames.
@@ -94,4 +95,5 @@ const SITE_NAME_BY_ID = {
   4: 'SoccerBeacon',
   5: 'CardVaultIndex',
   6: 'Dark History America',
+  9: 'CoachEric',
 }

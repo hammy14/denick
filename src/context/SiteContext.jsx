@@ -16,6 +16,7 @@ const FALLBACK_SITES = [
   { id: 4, name: 'SoccerBeacon', icon: '⚽', domain: 'soccerbeacon.com', capabilities: CAPS(true) },
   { id: 5, name: 'CardVaultIndex', icon: '🔐', domain: 'cardvaultindex.com', capabilities: CAPS(false) },
   { id: 6, name: 'Dark History America', icon: '📚', domain: 'darkhistoryamerica.com', capabilities: CAPS(false) },
+  { id: 9, name: 'CoachEric', icon: '🎯', domain: 'coacheric.net', capabilities: CAPS(false) },
 ]
 
 function loadCached() {

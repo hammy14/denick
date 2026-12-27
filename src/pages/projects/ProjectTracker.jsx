@@ -6,9 +6,10 @@ import useFocusTrap from '../../hooks/useFocusTrap'
 import { API_BASE } from '../../config/api'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { useSite } from '../../context/SiteContext'
-import TaskComments from '../../components/TaskComments'
 import TaskChecklist from '../../components/TaskChecklist'
 import { SiteIcon, resolveSiteIconSrc } from '../../components/SiteIcon'
+import { ALL_NAV_GROUPS, isGroupVisibleForSite } from '../../config/nav'
+import { selectableIdeas, buildProjectPrompt, canCopyPrompt } from '../../utils/ideaPrompt'
 
 // Renders children into document.body so overflow:hidden on parent containers
 // doesn't clip fixed overlays.
@@ -105,28 +106,9 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
   const [sortDirection, setSortDirection] = useState('asc')
   const [collapsedGroups, setCollapsedGroups] = useState(new Set())
   const [groupBy, setGroupBy] = useState('phase')
-  const [sizeSuggestion, setSizeSuggestion] = useState(null)
-  const [suggestingSize, setSuggestingSize] = useState(false)
   const [workTasksGroup, setWorkTasksGroup] = useState(null)
   const showToast = useToast()
   const newTask = { ...EMPTY_TASK, project_id: project.id }
-
-  async function suggestSize(title, description) {
-    setSuggestingSize(true)
-    setSizeSuggestion(null)
-    try {
-      const res = await authFetch(`${API}/suggest-size`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, description })
-      })
-      if (res.ok) {
-        const data = await res.json()
-        setSizeSuggestion(data)
-      }
-    } catch {}
-    setSuggestingSize(false)
-  }
 
   async function reorderTasks(fromIdx, toIdx) {
     if (fromIdx === toIdx) return
@@ -557,7 +539,8 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                   <SortableHeader label="Size" column="shirt_size" width="7%" />
                   <SortableHeader label="Assignee" column="assignee" width="10%" />
                   <SortableHeader label="Model" column="model" width="10%" />
-                  <SortableHeader label="Hours" column="est_hours" width="7%" />
+                  <SortableHeader label="Est" column="est_hours" width="6%" />
+                  <SortableHeader label="Actual" column="actual_hours" width="6%" />
                   <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', width: '6%' }}>Actions</th>
                 </tr>
               </thead>
@@ -566,7 +549,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                   <React.Fragment key={group.key}>
                     {/* Group header (phase or status) */}
                     <tr style={{ cursor: 'pointer' }} onClick={() => setCollapsedGroups(prev => { const next = new Set(prev); next.has(group.key) ? next.delete(group.key) : next.add(group.key); return next })}>
-                      <td colSpan={11} style={{ padding: '0.5rem 0.75rem', background: `${group.color}11`, borderBottom: `2px solid ${group.color}44`, borderTop: '1px solid var(--border)' }}>
+                      <td colSpan={12} style={{ padding: '0.5rem 0.75rem', background: `${group.color}11`, borderBottom: `2px solid ${group.color}44`, borderTop: '1px solid var(--border)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: collapsedGroups.has(group.key) ? 'rotate(-90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▼</span>
                           <span style={{ fontSize: '0.75rem', fontWeight: 700, color: group.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{group.label}</span>
@@ -633,6 +616,9 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                     <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>
                       {t.est_hours ? `${t.est_hours}h` : '—'}
                     </td>
+                    <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center', color: t.actual_hours ? 'var(--text)' : 'var(--text-muted)', fontSize: '0.8rem', fontWeight: t.actual_hours ? 600 : 400 }}>
+                      {t.actual_hours ? `${t.actual_hours}h` : '—'}
+                    </td>
                     <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>
                       <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
                         <button className="row-hover-btn" style={{ fontSize: '0.7rem', padding: '0.2rem 0.4rem' }} onClick={() => { setAddingTask(false); setEditingTask(editingTask?.id === t.id ? null : { ...t, release_id: t.release_id ?? '' }) }}>Edit</button>
@@ -643,38 +629,21 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                   {/* Inline edit form beneath this task row */}
                   {editingTask?.id === t.id && (
                     <tr>
-                      <td colSpan={11} style={{ padding: 0, background: 'var(--gray-50)', borderBottom: '2px solid var(--blue)' }}>
+                      <td colSpan={12} style={{ padding: 0, background: 'var(--gray-50)', borderBottom: '2px solid var(--blue)' }}>
                         <div style={{ padding: '0.75rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: 700 }}>
                           <input placeholder="Task title *" value={editingTask.title}
                             onChange={e => setEditingTask(t => ({ ...t, title: e.target.value }))}
                             style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
                           />
-                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.5rem' }}>
-                            {[
-                              { key: 'type',       opts: ['Enhancement','Bug','Change Request','Chore','Spike'] },
-                              { key: 'status',     opts: ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled'] },
-                              { key: 'priority',   opts: ['Low','Medium','High','Critical'] },
-                              { key: 'shirt_size', opts: ['XS','S','M','L','XL'] },
-                              { key: 'model',      opts: models },
-                            ].map(f => (
-                              <select key={f.key} className="opp-filter" style={{ width: '100%' }}
-                                value={editingTask[f.key]}
-                                onChange={e => setEditingTask(t => ({ ...t, [f.key]: e.target.value }))}>
-                                {f.opts.map(o => <option key={o}>{o}</option>)}
-                              </select>
-                            ))}
-                          </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr 1fr', gap: '0.5rem' }}>
-                            <input placeholder="Assignee" value={editingTask.assignee}
-                              onChange={e => setEditingTask(t => ({ ...t, assignee: e.target.value }))}
-                              style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
-                            />
+                          {/* Status, priority, size, assignee, model & est. hours are edited inline on the task row — not repeated here */}
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem' }}>
+                            <select className="opp-filter" style={{ width: '100%' }}
+                              value={editingTask.type}
+                              onChange={e => setEditingTask(t => ({ ...t, type: e.target.value }))}>
+                              {['Enhancement','Bug','Change Request','Chore','Spike'].map(o => <option key={o}>{o}</option>)}
+                            </select>
                             <input type="number" min="1" max="10" placeholder="Phase" value={editingTask.phase ?? ''}
                               onChange={e => setEditingTask(t => ({ ...t, phase: e.target.value ? parseInt(e.target.value) : null }))}
-                              style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
-                            />
-                            <input type="number" step="0.5" min="0" placeholder="Est. Hours" value={editingTask.est_hours ?? ''}
-                              onChange={e => setEditingTask(t => ({ ...t, est_hours: e.target.value }))}
                               style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
                             />
                             <input type="number" step="0.5" min="0" placeholder="Actual Hours" value={editingTask.actual_hours ?? ''}
@@ -710,30 +679,9 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                             onChange={cl => setEditingTask(t => ({ ...t, checklist: cl }))}
                           />
                           <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <button
-                              style={{ fontSize: '0.72rem', padding: '0.25rem 0.6rem', background: 'var(--purple)', color: 'white', border: 'none', borderRadius: 4, cursor: 'pointer', opacity: suggestingSize ? 0.6 : 1, marginRight: 'auto' }}
-                              disabled={suggestingSize || !editingTask.title}
-                              onClick={() => suggestSize(editingTask.title, editingTask.description)}
-                            >
-                              {suggestingSize ? '⏳ Analyzing...' : '🤖 Suggest Size'}
-                            </button>
-                            {sizeSuggestion && (
-                              <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                                Suggested: <ShirtBadge size={sizeSuggestion.suggested} />
-                                <span style={{ color: sizeSuggestion.confidence === 'high' ? 'var(--green)' : sizeSuggestion.confidence === 'medium' ? 'var(--yellow)' : 'var(--text-muted)' }}>
-                                  ({sizeSuggestion.confidence})
-                                </span>
-                                {sizeSuggestion.estimatedHours && <span>~{sizeSuggestion.estimatedHours}h</span>}
-                                <button
-                                  style={{ fontSize: '0.68rem', padding: '0.15rem 0.4rem', background: 'var(--green)', color: 'white', border: 'none', borderRadius: 3, cursor: 'pointer' }}
-                                  onClick={() => { setEditingTask(t => ({ ...t, shirt_size: sizeSuggestion.suggested })); setSizeSuggestion(null) }}
-                                >Apply</button>
-                              </span>
-                            )}
-                            <button className="btn-cancel" onClick={() => { setEditingTask(null); setSizeSuggestion(null) }}>Cancel</button>
+                            <button className="btn-cancel" onClick={() => setEditingTask(null)}>Cancel</button>
                             <button className="btn-save" onClick={() => saveTask(editingTask)} disabled={!editingTask.title}>Save Task</button>
                           </div>
-                          <TaskComments taskId={editingTask.id} />
                         </div>
                       </td>
                     </tr>
@@ -743,7 +691,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                   </React.Fragment>
                 )) : (
                   <tr>
-                    <td colSpan={11} style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem', background: 'var(--card)', borderRadius: 'var(--radius)', border: '1px dashed var(--border)' }}>
+                    <td colSpan={12} style={{ textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem', background: 'var(--card)', borderRadius: 'var(--radius)', border: '1px dashed var(--border)' }}>
                       No tasks yet — add one above.
                     </td>
                   </tr>
@@ -780,176 +728,6 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
     </tr>
   )
 }
-function EnhancementsImport({ projects, onImported, onClose }) {
-  const [tasks, setTasks]       = useState([])
-  const [loading, setLoading]   = useState(true)
-  const [error, setError]       = useState(null)
-  const [selected, setSelected] = useState(new Set())
-  const [projectId, setProjectId] = useState((Array.isArray(projects) && projects[0]?.id) ?? '')
-  const [importing, setImporting] = useState(false)
-  const [progress, setProgress]   = useState(null)
-  const trapRef = useFocusTrap(true)
-
-  useEffect(() => {
-    authFetch(`${API}/parse-enhancements`)
-      .then(r => r.json())
-      .then(d => {
-        if (d.error) throw new Error(d.error)
-        setTasks(d.tasks)
-        // Pre-select all by default
-        setSelected(new Set((Array.isArray(d.tasks) ? d.tasks : []).map(t => t.num)))
-        setLoading(false)
-      })
-      .catch(e => { setError(e.message); setLoading(false) })
-  }, [])
-
-  function toggleAll() {
-    setSelected(s => s.size === (Array.isArray(tasks) ? tasks.length : 0) ? new Set() : new Set((Array.isArray(tasks) ? tasks : []).map(t => t.num)))
-  }
-
-  function toggle(num) {
-    setSelected(s => { const n = new Set(s); n.has(num) ? n.delete(num) : n.add(num); return n })
-  }
-
-  async function handleImport() {
-    if (!projectId || selected.size === 0) return
-    const toImport = (Array.isArray(tasks) ? tasks : []).filter(t => selected.has(t.num))
-    setImporting(true)
-    setProgress({ done: 0, total: toImport.length })
-    let succeeded = 0
-    for (const t of toImport) {
-      try {
-        await authFetch(`${API}/tasks`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            project_id: projectId,
-            title: `#${t.num}. ${t.title}`,
-            plan: t.plan,
-            done: t.done,
-            type: 'Enhancement',
-            status: t.status,
-            priority: 'Medium',
-            shirt_size: 'S',
-            assignee: '',
-          })
-        })
-        succeeded++
-      } catch {}
-      setProgress(p => ({ ...p, done: p.done + 1 }))
-    }
-    setImporting(false)
-    setProgress(null)
-    onImported(succeeded)
-    onClose()
-  }
-
-  const STATUS_COLORS_LOCAL = { Done: 'var(--green)', Backlog: 'var(--gray-400)' }
-
-  return (
-    <div className="panel-overlay" style={{ justifyContent: 'center', alignItems: 'center' }} onClick={e => e.target === e.currentTarget && onClose()}>
-      <div
-        ref={trapRef}
-        className="modal"
-        style={{ width: 720, padding: 0, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="import-modal-title"
-      >
-        <div className="modal-header">
-          <h3 id="import-modal-title">📄 Import from Site Enhancements</h3>
-          <button className="panel-close" onClick={onClose} aria-label="Close import dialog">✕</button>
-        </div>
-
-        <div style={{ padding: '0.75rem 1.25rem', borderBottom: '1px solid var(--border)', display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div>
-            <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', marginRight: '0.5rem' }}>Assign to project:</label>
-            <select className="opp-filter" value={projectId} onChange={e => setProjectId(e.target.value)}>
-              <option value="">Select project...</option>
-              {Array.isArray(projects) && projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </div>
-          {tasks.length > 0 && (
-            <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginLeft: 'auto' }}>
-              {selected.size} of {tasks.length} selected
-            </span>
-          )}
-        </div>
-
-        <div className="modal-body" style={{ overflowY: 'auto', padding: 0 }}>
-          {loading && <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-muted)' }}>⏳ Parsing enhancements doc...</div>}
-          {error  && <div className="opp-error" style={{ margin: '1rem' }}>⚠️ {error}</div>}
-
-          {!loading && !error && (
-            <table className="opp-table" style={{ fontSize: '0.82rem' }}>
-              <thead className="sticky-header">
-                <tr>
-                  <th style={{ width: 36 }}>
-                    <input type="checkbox"
-                      checked={selected.size === tasks.length && tasks.length > 0}
-                      ref={el => { if (el) el.indeterminate = selected.size > 0 && selected.size < tasks.length }}
-                      onChange={toggleAll}
-                    />
-                  </th>
-                  <th style={{ width: 36 }}>#</th>
-                  <th>Title</th>
-                  <th style={{ width: 80 }}>Status</th>
-                  <th style={{ minWidth: 200 }}>Plan</th>
-                  <th style={{ minWidth: 200 }}>Done</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(Array.isArray(tasks) ? tasks : []).map(t => (
-                  <tr key={t.num} style={{ opacity: selected.has(t.num) ? 1 : 0.45 }}>
-                    <td>
-                      <input type="checkbox" checked={selected.has(t.num)} onChange={() => toggle(t.num)} />
-                    </td>
-                    <td style={{ color: 'var(--text-muted)', fontWeight: 600 }}>{t.num}</td>
-                    <td style={{ fontWeight: 500 }}>{t.title}</td>
-                    <td>
-                      <span className="badge" style={{ background: `${STATUS_COLORS_LOCAL[t.status]}22`, color: STATUS_COLORS_LOCAL[t.status] }}>
-                        {t.status}
-                      </span>
-                    </td>
-                    <td style={{ color: 'var(--text-muted)', fontSize: '0.78rem', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.plan}>
-                      {t.plan || '—'}
-                    </td>
-                    <td style={{ color: t.done ? 'var(--green)' : 'var(--text-muted)', fontSize: '0.78rem', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={t.done}>
-                      {t.done || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-
-        {/* Progress bar */}
-        {importing && progress && (
-          <div style={{ padding: '0 1.25rem' }}>
-            <div style={{ height: 4, background: 'var(--gray-100)', borderRadius: 2, overflow: 'hidden', marginBottom: '0.5rem' }}>
-              <div style={{ width: `${(progress.done / progress.total) * 100}%`, height: '100%', background: 'var(--blue)', transition: 'width 0.2s ease' }} />
-            </div>
-          </div>
-        )}
-
-        <div className="modal-footer">
-          <button className="btn-cancel" onClick={onClose} disabled={importing}>Cancel</button>
-          <button
-            className="btn-save"
-            onClick={handleImport}
-            disabled={importing || selected.size === 0 || !projectId}
-          >
-            {importing
-              ? `Importing… ${progress?.done ?? 0}/${progress?.total ?? 0}`
-              : `⬇ Import ${selected.size} task${selected.size !== 1 ? 's' : ''}`}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 // Collapse a set of task ids into a compact expression the #work-tasks flow
 // understands: consecutive runs become "a to b", the rest stay comma-separated.
 // e.g. [1887,1888,1889,1891] -> "1887 to 1889, 1891"
@@ -1098,6 +876,28 @@ function SitePicker({ sites, value, onChange }) {
   )
 }
 
+// Copy text to the clipboard, returning whether it actually succeeded. Callers
+// that gate a destructive/stateful follow-up (e.g. marking ideas "Asked") on the
+// copy must check this, so a clipboard failure never reports false success.
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(ta)
+      return ok
+    } catch { return false }
+  }
+}
+
 function AIProjectModal({ sites, activeSite, onClose }) {
   const trapRef = useFocusTrap(true)
   const [siteId, setSiteId] = useState(activeSite?.id ?? '')
@@ -1117,14 +917,21 @@ function AIProjectModal({ sites, activeSite, onClose }) {
   }, [siteId])
 
   // Save the current bullets to the site's bucket so they persist across sessions.
+  // Non-destructive: append only the bullets that aren't already in the bucket.
+  // Existing items keep their status, impact/effort, nav context and asked history
+  // (the old flow deleted and recreated the whole bucket, wiping all of that).
   async function saveToBucket() {
     if (!siteId) return
     setSaving(true)
     try {
-      await authFetch(`${API}/idea-bucket?site_id=${siteId}`, { method: 'DELETE' })
+      const existing = await authFetch(`${API}/idea-bucket?site_id=${siteId}`).then(r => (r.ok ? r.json() : []))
+      const have = new Set((existing || []).map(x => String(x.text).trim().toLowerCase()))
       const lines = bullets.map(b => b.trim()).filter(Boolean)
-      if (lines.length) await authFetch(`${API}/idea-bucket`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_id: siteId, items: lines }) })
-      showToast('Saved to the site Idea Bucket', 'success')
+      const toAdd = lines.filter(l => !have.has(l.toLowerCase()))
+      if (toAdd.length) {
+        await authFetch(`${API}/idea-bucket`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_id: siteId, items: toAdd }) })
+      }
+      showToast(toAdd.length ? `Saved ${toAdd.length} new idea${toAdd.length > 1 ? 's' : ''} (existing ideas kept)` : 'Already in the bucket — nothing new to add', 'success')
     } catch { showToast('Save failed', 'error') }
     setSaving(false)
   }
@@ -1141,16 +948,8 @@ function AIProjectModal({ sites, activeSite, onClose }) {
   const removeBullet = i => setBullets(bs => bs.length > 1 ? bs.filter((_, idx) => idx !== i) : [''])
 
   async function copyPrompt() {
-    try {
-      await navigator.clipboard.writeText(promptText)
-    } catch {
-      const ta = document.createElement('textarea')
-      ta.value = promptText
-      document.body.appendChild(ta)
-      ta.select()
-      try { document.execCommand('copy') } catch { /* ignore */ }
-      document.body.removeChild(ta)
-    }
+    const ok = await copyText(promptText)
+    if (!ok) { showToast('Copy failed — select the prompt text and copy manually.', 'error'); return }
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -1300,11 +1099,7 @@ function Projects({ projects: projectsProp, onReload }) {
   const [editing, setEditing] = useState(null)
   const [expandedId, setExpandedId] = useState(null)
   const [filterStatus, setFilterStatus] = useState('')
-  const [showImport, setShowImport] = useState(false)
-  const [importMsg, setImportMsg] = useState(null)
-  const [syncing, setSyncing] = useState(false)
-  const [syncResult, setSyncResult] = useState(null)
-  const [syncProjectId, setSyncProjectId] = useState('')
+
   const [templates, setTemplates] = useState([])
   const [selectedTemplate, setSelectedTemplate] = useState('')
   const [showAIProject, setShowAIProject] = useState(false)
@@ -1334,27 +1129,6 @@ function Projects({ projects: projectsProp, onReload }) {
   }, [])
 
   function reloadAll() { reload(); onReload?.() }
-
-  async function handleSync() {
-    const pid = syncProjectId || (Array.isArray(projects) && projects[0]?.id)
-    if (!pid) return
-    setSyncing(true)
-    setSyncResult(null)
-    try {
-      const res = await authFetch(`${API}/sync-enhancements`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: pid })
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
-      setSyncResult(data)
-      reloadAll()
-    } catch (err) {
-      setSyncResult({ error: err.message })
-    }
-    setSyncing(false)
-  }
 
   const STATUS_ORDER = ['Active','In Progress','On Hold','Completed','Cancelled']
 
@@ -1391,6 +1165,12 @@ function Projects({ projects: projectsProp, onReload }) {
     reload()
     if (expandedId === id) setExpandedId(null)
   }
+  // Inline status change from a collapsed row (PUT requires the full project body).
+  async function updateStatus(p, status) {
+    if (status === p.status) return
+    await authFetch(`${API}/projects/${p.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...p, status }) })
+    reload()
+  }
 
   // Group projects into Open (Active/In Progress/On Hold) and Closed
   // (Completed/Cancelled) collapsible sections. Closed starts collapsed.
@@ -1416,7 +1196,16 @@ function Projects({ projects: projectsProp, onReload }) {
           </td>
           <td className="opp-name" style={{ fontWeight: isExpanded ? 700 : 500 }}><span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginRight: '0.4rem' }}>#{p.id}</span>{p.name}</td>
           <td style={{ fontSize: '0.82rem' }}>{(() => { const s = sites.find(s => s.id === p.site_id); return s ? <><SiteIcon siteId={s.id} site={s} size={16} /> {s.name}</> : '—' })()}</td>
-          <td><StatusBadge status={p.status} /></td>
+          <td onClick={e => e.stopPropagation()}>
+            <select
+              value={p.status}
+              onChange={e => updateStatus(p, e.target.value)}
+              title="Change status without expanding"
+              style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', border: '1px solid var(--gray-200)', borderRadius: 4, background: `${STATUS_COLORS[p.status]}22`, color: STATUS_COLORS[p.status], fontWeight: 600, cursor: 'pointer' }}
+            >
+              {['Active','In Progress','On Hold','Completed','Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </td>
           <td>
             {health ? (
               <div title={`Health: ${health.score}/100 | Stale: ${health.staleTasks} | Velocity: ${health.velocityTrend >= 0 ? '+' : ''}${health.velocityTrend}`} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
@@ -1462,64 +1251,10 @@ function Projects({ projects: projectsProp, onReload }) {
             <option value="">All Statuses</option>
             {['Active','In Progress','On Hold','Completed','Cancelled'].map(s => <option key={s}>{s}</option>)}
           </select>
-          <button className="btn-cancel" style={{ fontSize: '0.82rem' }} onClick={() => setShowImport(true)}>
-            📄 Import Enhancements
-          </button>
-          {/* Sync: pick project then sync */}
-          <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-            <select className="opp-filter" value={syncProjectId} onChange={e => setSyncProjectId(e.target.value)} style={{ fontSize: '0.8rem' }}>
-              <option value="">Pick project to sync…</option>
-              {Array.isArray(projects) && projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <button
-              className="btn-cancel"
-              style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}
-              onClick={handleSync}
-              disabled={syncing || (!syncProjectId && !(Array.isArray(projects) && projects[0]?.id))}
-            >
-              {syncing ? '⏳ Syncing…' : '🔄 Sync from Doc'}
-            </button>
-          </div>
           <button className="btn-save" onClick={() => setEditing({ ...EMPTY_PROJECT })}>+ New Project</button>
           <button className="btn-save" style={{ background: 'var(--purple)' }} onClick={() => setShowAIProject(true)}>+ AI Project</button>
         </div>
       </div>
-
-      {importMsg && (
-        <div style={{ margin: '0 0 0.75rem', padding: '0.6rem 1rem', background: 'rgba(3,194,82,0.1)', border: '1px solid var(--green)', borderRadius: 'var(--radius)', fontSize: '0.85rem', color: 'var(--green)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>✅ {importMsg}</span>
-          <button onClick={() => setImportMsg(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--green)', fontSize: '1rem', lineHeight: 1 }}>✕</button>
-        </div>
-      )}
-
-      {syncResult && !syncResult.error && (
-        <div style={{ margin: '0 0 0.75rem', padding: '0.75rem 1rem', background: 'rgba(2,113,235,0.06)', border: '1px solid var(--blue)', borderRadius: 'var(--radius)', fontSize: '0.85rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <div style={{ fontWeight: 700, color: 'var(--blue)', marginBottom: '0.35rem' }}>
-                🔄 Sync complete — {syncResult.updated.length} task{syncResult.updated.length !== 1 ? 's' : ''} updated, {syncResult.alreadyInSync.length} already in sync
-              </div>
-              {syncResult.updated.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                  {syncResult.updated.map(u => (
-                    <span key={u.num} className="badge" style={{ background: 'rgba(2,113,235,0.1)', color: 'var(--blue)', fontSize: '0.75rem' }}>
-                      #{u.num} {u.title} — {u.changes.join(', ')}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-            <button onClick={() => setSyncResult(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: '1rem', lineHeight: 1, flexShrink: 0, marginLeft: '0.5rem' }}>✕</button>
-          </div>
-        </div>
-      )}
-
-      {syncResult?.error && (
-        <div style={{ margin: '0 0 0.75rem', padding: '0.6rem 1rem', background: 'rgba(229,62,62,0.08)', border: '1px solid var(--red)', borderRadius: 'var(--radius)', fontSize: '0.85rem', color: 'var(--red)', display: 'flex', justifyContent: 'space-between' }}>
-          <span>⚠️ Sync failed: {syncResult.error}</span>
-          <button onClick={() => setSyncResult(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--red)' }}>✕</button>
-        </div>
-      )}
 
       <table className="opp-table">
         <thead>
@@ -1556,17 +1291,6 @@ function Projects({ projects: projectsProp, onReload }) {
           })}
         </tbody>
       </table>
-
-      {showImport && (
-        <EnhancementsImport
-          projects={projects}
-          onImported={count => {
-            reloadAll()
-            setImportMsg(`Imported ${count} task${count !== 1 ? 's' : ''} from site-enhancements.md`)
-          }}
-          onClose={() => setShowImport(false)}
-        />
-      )}
 
       {editing && (
         <div className="panel-overlay" style={{ justifyContent: 'center', alignItems: 'center' }} onClick={e => e.target === e.currentTarget && setEditing(null)}>
@@ -1996,83 +1720,256 @@ function Releases({ projects }) {
 // ── Ideas ──────────────────────────────────────────────────────────────────
 // Per-site Idea Bucket: a persistent staging list you add to over time and turn
 // into a #project-creation prompt. Separate from committed Idea-tasks.
+const IDEA_STATUSES = ['New', 'Considering', 'Planned', 'Declined', 'Asked']
+const IDEA_STATUS_COLOR = { New: 'var(--blue)', Considering: 'var(--orange)', Planned: 'var(--purple)', Declined: 'var(--text-muted)', Asked: 'var(--green)' }
+
 function IdeaBucket({ activeSite }) {
   const siteId = activeSite?.id
   const siteName = activeSite?.name || ''
   const [items, setItems] = useState([])
+  const [projects, setProjects] = useState([])
   const [bulk, setBulk] = useState('')
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [navGroup, setNavGroup] = useState('')
+  const [navItem, setNavItem] = useState('')
+  const [showAsked, setShowAsked] = useState(false)
+  const [sortByValue, setSortByValue] = useState(false)
+  const [promoting, setPromoting] = useState(null) // { item, target, newName }
+  const [selected, setSelected] = useState(() => new Set()) // chosen idea ids for the next project
   const showToast = useToast()
 
+  // Tab / Sub-tab-or-Page options come from the active site's nav config.
+  const navGroups = ALL_NAV_GROUPS.filter(g => isGroupVisibleForSite(g, activeSite))
+  const navItems = navGroups.find(g => g.label === navGroup)?.items || []
+  const navPath = navItems.find(i => i.label === navItem)?.path || ''
+  const hdr = { 'Content-Type': 'application/json' }
+
   const load = useCallback(async () => {
-    if (!siteId) { setItems([]); return }
-    try { const r = await authFetch(`${API}/idea-bucket?site_id=${siteId}`); setItems(r.ok ? await r.json() : []) } catch { setItems([]) }
+    if (!siteId) { setItems([]); setProjects([]); return }
+    try {
+      const r = await authFetch(`${API}/idea-bucket?site_id=${siteId}`); setItems(r.ok ? await r.json() : [])
+      const rp = await authFetch(`${API}/projects?site_id=${siteId}`); setProjects(rp.ok ? await rp.json() : [])
+    } catch { setItems([]) }
   }, [siteId])
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load() }, [load])
+  // Default all current candidates to selected; keep the user's explicit picks.
+  // After a copy clears the selection, the next load re-seeds it to all.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setSelected(prev => (prev.size ? prev : new Set(items.filter(i => i.status !== 'Asked' && i.status !== 'Declined').map(i => i.id)))) }, [items])
+
+  // Active = everything not yet turned into a prompt; Asked = history.
+  const active = items.filter(i => i.status !== 'Asked')
+  const asked = items.filter(i => i.status === 'Asked')
+  const valueOf = i => (Number(i.impact) || 0) / (Number(i.effort) || 1)
+  const activeSorted = sortByValue ? [...active].sort((a, b) => valueOf(b) - valueOf(a)) : active
+
+  // Prompt candidates exclude Asked (history) and Declined (rejected). The user
+  // picks which candidates go into the next one-project prompt; by default all
+  // are selected (seeded below), and only selected ideas are copied + marked.
+  const promptable = selectableIdeas(active)
+  const isSelected = id => selected.has(id)
+  const toggleSelect = id => setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const selectAll = () => setSelected(new Set(promptable.map(i => i.id)))
+  const selectNone = () => setSelected(new Set())
+  const selectedItems = promptable.filter(i => selected.has(i.id))
 
   async function addBulk() {
     const lines = bulk.split('\n').map(s => s.trim()).filter(Boolean)
     if (!lines.length) return
+    // Flag (don't block) lines that duplicate an existing idea (active or asked).
+    const existing = new Set(items.map(i => i.text.trim().toLowerCase()))
+    const dupes = lines.filter(l => existing.has(l.toLowerCase()))
     setBusy(true)
     try {
-      await authFetch(`${API}/idea-bucket`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site_id: siteId, items: lines }) })
+      await authFetch(`${API}/idea-bucket`, { method: 'POST', headers: hdr, body: JSON.stringify({ site_id: siteId, items: lines, nav_group: navGroup || null, nav_item: navItem || null, nav_path: navPath || null }) })
       setBulk(''); await load()
+      if (dupes.length) showToast(`Added — heads up: ${dupes.length} looked like duplicate${dupes.length > 1 ? 's' : ''} of an existing idea.`, 'info')
     } catch { showToast('Failed to add ideas', 'error') }
     setBusy(false)
   }
-  async function remove(id) { try { await authFetch(`${API}/idea-bucket/${id}`, { method: 'DELETE' }); await load() } catch { /* ignore */ } }
+  async function remove(id) { try { await authFetch(`${API}/idea-bucket/${id}`, { method: 'DELETE' }); await load() } catch { showToast('Remove failed', 'error') } }
   async function clearAll() {
     if (!window.confirm('Clear all ideas in this bucket?')) return
-    try { await authFetch(`${API}/idea-bucket?site_id=${siteId}`, { method: 'DELETE' }); await load() } catch { /* ignore */ }
+    try { await authFetch(`${API}/idea-bucket?site_id=${siteId}`, { method: 'DELETE' }); await load() } catch { showToast('Clear failed', 'error') }
+  }
+  async function updateMeta(id, patch) {
+    try { await authFetch(`${API}/idea-bucket/${id}/meta`, { method: 'PUT', headers: hdr, body: JSON.stringify(patch) }); await load() } catch { showToast('Update failed', 'error') }
   }
 
-  const prompt = ['#project-creation ' + [siteName, title.trim()].filter(Boolean).join(' - ') + ':', ...items.map(i => `- ${i.text}`)].join('\n')
+  // Build a focused, ready-to-paste ONE-PROJECT request: explicit site, required
+  // project title, mode, the selected source idea IDs, and each request with its
+  // Tab/Sub-tab context when the idea carries navigation metadata.
+  const prompt = buildProjectPrompt({ siteName, title, items: selectedItems })
+  const canCopy = canCopyPrompt({ title, items: selectedItems })
+
   async function copyPrompt() {
-    try { await navigator.clipboard.writeText(prompt) } catch { /* ignore */ }
-    setCopied(true); setTimeout(() => setCopied(false), 1800); showToast('AI prompt copied', 'success')
+    if (!title.trim()) { showToast('Add a project title first.', 'info'); return }
+    if (!selectedItems.length) { showToast('Select at least one idea (Declined and already-asked are excluded).', 'info'); return }
+    const ok = await copyText(prompt)
+    if (!ok) { showToast('Copy failed — nothing was marked as asked. Try again.', 'error'); return }
+    setCopied(true); setTimeout(() => setCopied(false), 1800)
+    // Only after a confirmed copy: mark exactly the SELECTED ideas as asked
+    // (site-scoped on the server; Declined/Asked are never included), then clear
+    // the selection for the next batch.
+    const ids = selectedItems.map(i => i.id)
+    try {
+      await authFetch(`${API}/idea-bucket/mark-asked`, { method: 'POST', headers: hdr, body: JSON.stringify({ ids, site_id: siteId }) })
+      await load()
+      setSelected(new Set())
+      showToast(`Prompt copied — ${ids.length} idea${ids.length > 1 ? 's' : ''} moved to Previously asked`, 'success')
+    } catch { showToast('Copied, but updating idea history failed.', 'error') }
+  }
+
+  async function doPromote() {
+    if (!promoting) return
+    const { item, target, newName } = promoting
+    if (!target) { showToast('Pick a destination', 'error'); return }
+    try {
+      let projectId = target
+      if (target === '__new__') {
+        const name = (newName || item.text).slice(0, 120)
+        const r = await authFetch(`${API}/projects`, { method: 'POST', headers: hdr, body: JSON.stringify({ name, description: item.text, status: 'Active', site_id: siteId }) })
+        const d = await r.json(); if (!r.ok) throw new Error(d.error || 'project create failed'); projectId = d.id
+      }
+      const tr = await authFetch(`${API}/tasks`, { method: 'POST', headers: hdr, body: JSON.stringify({ project_id: projectId, title: item.text.slice(0, 255), description: item.text, type: 'Enhancement', status: 'Backlog', priority: 'Medium', shirt_size: 'M', assignee: 'Eric', phase: 1 }) })
+      if (!tr.ok) throw new Error((await tr.json()).error || 'task create failed')
+      await authFetch(`${API}/idea-bucket/mark-asked`, { method: 'POST', headers: hdr, body: JSON.stringify({ ids: [item.id], site_id: siteId }) })
+      showToast(target === '__new__' ? 'New project created from idea' : 'Idea added as a task', 'success')
+      setPromoting(null); await load()
+    } catch (e) { showToast(e.message || 'Promote failed', 'error') }
   }
 
   if (!activeSite) return null
   const ta = { width: '100%', padding: '0.6rem 0.75rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.88rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical', boxSizing: 'border-box' }
+  const scoreInput = { width: 42, padding: '0.15rem 0.3rem', border: '1px solid var(--gray-200)', borderRadius: 4, fontSize: '0.75rem', background: 'var(--card)', color: 'var(--text)' }
+
+  function ItemRow({ it }) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.4rem 0.6rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 6, fontSize: '0.85rem', flexWrap: 'wrap' }}>
+        {it.status !== 'Declined'
+          ? <input type="checkbox" checked={isSelected(it.id)} onChange={() => toggleSelect(it.id)} title="Include this idea in the AI prompt" style={{ flexShrink: 0 }} />
+          : <span style={{ width: 13, flexShrink: 0 }} title="Declined ideas are excluded from the prompt" />}
+        <span style={{ flex: 1, minWidth: 160 }}>{it.text}</span>
+        {it.nav_group && <span className="badge" style={{ background: 'var(--gray-100)', fontSize: '0.68rem', whiteSpace: 'nowrap' }}>{it.nav_group}{it.nav_item ? ` › ${it.nav_item}` : ''}</span>}
+        <select value={it.status || 'New'} onChange={e => updateMeta(it.id, { status: e.target.value })} title="Status"
+          style={{ fontSize: '0.72rem', padding: '0.1rem 0.3rem', borderRadius: 4, border: '1px solid var(--gray-200)', background: `${IDEA_STATUS_COLOR[it.status || 'New']}18`, color: IDEA_STATUS_COLOR[it.status || 'New'], fontWeight: 600 }}>
+          {IDEA_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <span title="Impact 1-5" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>I<input type="number" min="1" max="5" value={it.impact ?? ''} onChange={e => updateMeta(it.id, { impact: e.target.value })} style={scoreInput} /></span>
+        <span title="Effort 1-5" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>E<input type="number" min="1" max="5" value={it.effort ?? ''} onChange={e => updateMeta(it.id, { effort: e.target.value })} style={scoreInput} /></span>
+        {it.status !== 'Planned' && (
+          <button className="row-hover-btn" onClick={() => { updateMeta(it.id, { status: 'Planned' }); showToast('Sent to Roadmap → Planned', 'success') }} title="Send to the Roadmap Board (Planned column)">🗺️ Roadmap</button>
+        )}
+        <button className="row-hover-btn" onClick={() => setPromoting({ item: it, target: '', newName: '' })} title="Promote to a task or new project">↗ Promote</button>
+        <button className="row-hover-btn danger" onClick={() => remove(it.id)} title="Remove">✕</button>
+      </div>
+    )
+  }
 
   return (
     <div className="opp-section" style={{ marginBottom: '1rem' }}>
       <div className="opp-header">
-        <h3>🪣 Idea Bucket <span style={{ fontSize: '0.8rem', fontWeight: 400, color: 'var(--text-muted)' }}>— {siteName} ({items.length})</span></h3>
+        <h3>🪣 Idea Bucket <span style={{ fontSize: '0.8rem', fontWeight: 400, color: 'var(--text-muted)' }}>— {siteName} ({active.length} active{asked.length ? `, ${asked.length} asked` : ''})</span></h3>
         {items.length > 0 && <button className="btn-cancel" onClick={clearAll}>Clear</button>}
       </div>
       <div style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-        <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>One idea per line, then Import. Curate it over time (saved per site, so you can close and come back), then turn it into a Kiro <code>#project-creation</code> prompt.</p>
+        <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>One idea per line, then Import. Optionally tag the Tab / Page it relates to so Kiro can locate the code faster. Set status + Impact/Effort to prioritize, Promote one straight to a task, or turn the whole list into a <code>#project-creation</code> prompt (prompted bullets move to Previously asked so you don't re-ask).</p>
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <select className="opp-filter" value={navGroup} onChange={e => { setNavGroup(e.target.value); setNavItem('') }} style={{ fontSize: '0.82rem' }} title="Tab these ideas relate to">
+            <option value="">Tab… (optional)</option>
+            {navGroups.map(g => <option key={g.label} value={g.label}>{g.label}</option>)}
+          </select>
+          <select className="opp-filter" value={navItem} onChange={e => setNavItem(e.target.value)} style={{ fontSize: '0.82rem' }} disabled={!navItems.length} title="Sub-tab or page">
+            <option value="">Sub-tab / Page… (optional)</option>
+            {navItems.map(i => <option key={i.key} value={i.label}>{i.label}</option>)}
+          </select>
+        </div>
         <textarea rows={4} value={bulk} onChange={e => setBulk(e.target.value)} placeholder={'Add dark mode toggle\nSave searches to re-run\nExport table to CSV'} style={ta} />
         <div>
           <button className="btn-save" disabled={busy || !bulk.trim()} onClick={addBulk}>
             {busy ? 'Adding...' : `Import ${bulk.split('\n').filter(l => l.trim()).length} to bucket`}
           </button>
         </div>
-        {items.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            {items.map(it => (
-              <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.4rem 0.6rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 6, fontSize: '0.85rem' }}>
-                <span style={{ color: 'var(--text-muted)' }}>•</span>
-                <span style={{ flex: 1 }}>{it.text}</span>
-                <button className="row-hover-btn danger" onClick={() => remove(it.id)} title="Remove">✕</button>
+        {active.length > 0 && (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={sortByValue} onChange={e => setSortByValue(e.target.checked)} /> Sort by value (impact ÷ effort)
+              </label>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+              {activeSorted.map(it => <ItemRow key={it.id} it={it} />)}
+            </div>
+          </>
+        )}
+        {asked.length > 0 && (
+          <div>
+            <button className="btn-cancel" style={{ fontSize: '0.78rem' }} onClick={() => setShowAsked(s => !s)}>
+              {showAsked ? '▼' : '▶'} Previously asked ({asked.length})
+            </button>
+            {showAsked && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', marginTop: '0.5rem' }}>
+                {asked.map(it => (
+                  <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', background: 'var(--gray-50)', border: '1px solid var(--border)', borderRadius: 6, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                    <span style={{ flex: 1 }}>{it.text}</span>
+                    {it.nav_group && <span className="badge" style={{ background: 'var(--gray-100)', fontSize: '0.66rem' }}>{it.nav_group}{it.nav_item ? ` › ${it.nav_item}` : ''}</span>}
+                    {it.asked_at && <span style={{ fontSize: '0.68rem' }}>asked {new Date(it.asked_at).toLocaleDateString()}</span>}
+                    <button className="row-hover-btn" onClick={() => updateMeta(it.id, { status: 'New' })} title="Move back to active">↺</button>
+                    <button className="row-hover-btn danger" onClick={() => remove(it.id)} title="Remove">✕</button>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
         )}
-        {items.length > 0 && (
+        {active.length > 0 && (
           <div style={{ borderTop: '1px solid var(--border)', paddingTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Project title (optional), e.g. Research Tab Enhancements" style={{ flex: 1, minWidth: 200, padding: '0.5rem 0.75rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }} />
-              <button className="btn-save" onClick={copyPrompt} style={copied ? { background: 'var(--green)' } : undefined}>{copied ? '✓ Copied!' : '📋 Copy AI prompt'}</button>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              <span><strong style={{ color: 'var(--text)' }}>{selectedItems.length}</strong> of {promptable.length} idea{promptable.length === 1 ? '' : 's'} selected</span>
+              <button className="row-hover-btn" onClick={selectAll}>Select all</button>
+              <button className="row-hover-btn" onClick={selectNone}>Select none</button>
+              <span style={{ marginLeft: 'auto' }}>Mode: Create after approval</span>
             </div>
-            <textarea readOnly rows={Math.min(items.length + 2, 12)} value={prompt} style={{ ...ta, fontFamily: 'monospace', fontSize: '0.8rem', background: 'var(--gray-50)' }} />
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Project title * — e.g. Research Tab Enhancements" style={{ flex: 1, minWidth: 200, padding: '0.5rem 0.75rem', border: `1px solid ${title.trim() ? 'var(--gray-200)' : 'var(--orange)'}`, borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }} />
+              <button className="btn-save" onClick={copyPrompt} disabled={!canCopy} title={!title.trim() ? 'Add a project title' : !selectedItems.length ? 'Select at least one idea' : 'Copy the one-project prompt'} style={copied ? { background: 'var(--green)' } : undefined}>{copied ? '✓ Copied!' : '📋 Copy AI prompt'}</button>
+            </div>
+            <textarea readOnly rows={Math.min(selectedItems.length + 6, 16)} value={prompt} style={{ ...ta, fontFamily: 'monospace', fontSize: '0.8rem', background: 'var(--gray-50)' }} />
           </div>
         )}
       </div>
+
+      {promoting && (
+        <div className="panel-overlay" style={{ justifyContent: 'center', alignItems: 'center' }} onClick={e => e.target === e.currentTarget && setPromoting(null)}>
+          <div className="modal" style={{ maxWidth: 460 }}>
+            <div className="modal-header"><h3>Promote idea</h3><button className="panel-close" onClick={() => setPromoting(null)}>✕</button></div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>“{promoting.item.text}”</p>
+              <div className="modal-field">
+                <label>Destination</label>
+                <select className="opp-filter" style={{ width: '100%' }} value={promoting.target} onChange={e => setPromoting(p => ({ ...p, target: e.target.value }))}>
+                  <option value="">Choose…</option>
+                  <option value="__new__">➕ New project (seeded from this idea)</option>
+                  {projects.map(p => <option key={p.id} value={p.id}>Add as task to: {p.name}</option>)}
+                </select>
+              </div>
+              {promoting.target === '__new__' && (
+                <div className="modal-field">
+                  <label>New project name</label>
+                  <input value={promoting.newName} onChange={e => setPromoting(p => ({ ...p, newName: e.target.value }))} placeholder={promoting.item.text.slice(0, 60)} />
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="btn-cancel" onClick={() => setPromoting(null)}>Cancel</button>
+              <button className="btn-save" onClick={doPromote} disabled={!promoting.target}>Promote</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -2360,16 +2257,27 @@ function Roadmap({ projects }) {
   const siteQ = activeSite ? `?site_id=${activeSite.id}` : ''
   const [releases, reloadReleases] = useApi(`${API}/releases${siteQ}`)
   const [tasks, reloadTasks] = useApi(`${API}/tasks${siteQ}`)
-  const [roadmapView, setRoadmapView] = useState('cards') // 'cards' or 'timeline'
+  const [ideas, reloadIdeas] = useApi(`${API}/idea-bucket${siteQ}`)
+  const [roadmapView, setRoadmapView] = useState('board') // 'board' | 'releases' | 'timeline'
   const loading = releases === null || tasks === null
 
-  useEffect(() => { reloadReleases(); reloadTasks() }, [reloadReleases, reloadTasks])
+  useEffect(() => { reloadReleases(); reloadTasks(); reloadIdeas() }, [reloadReleases, reloadTasks, reloadIdeas])
 
   // Filter releases and tasks to only show those belonging to projects in the current site
   const projectIds = new Set((Array.isArray(projects) ? projects : []).map(p => p.id))
   const siteReleases = (Array.isArray(releases) ? releases : []).filter(r => projectIds.has(r.project_id))
   const siteTasks = (Array.isArray(tasks) ? tasks : []).filter(t => projectIds.has(t.project_id))
   const unassigned = siteTasks.filter(t => !t.release_id && t.status !== 'Idea')
+
+  // Board columns: Planned ideas (from the Idea Bucket) -> active projects -> done.
+  const plannedIdeas = (Array.isArray(ideas) ? ideas : []).filter(i => i.status === 'Planned')
+  const projList = Array.isArray(projects) ? projects : []
+  const inProgressProjects = projList.filter(p => p.status === 'Active' || p.status === 'In Progress')
+  const doneProjects = projList.filter(p => p.status === 'Completed')
+  const currentPhase = pid => {
+    const open = siteTasks.filter(t => t.project_id === pid && t.status !== 'Done' && t.phase != null)
+    return open.length ? Math.min(...open.map(t => Number(t.phase))) : null
+  }
 
   // Timeline view
   function TimelineView() {
@@ -2431,21 +2339,86 @@ function Roadmap({ projects }) {
     )
   }
 
+  // Kanban board driven by what's actually used: planned ideas, active projects
+  // (with phase + progress), and done projects. Releases are optional, shown as
+  // the secondary "Releases" and "Timeline" views.
+  function Column({ title, color, count, children }) {
+    return (
+      <div style={{ flex: 1, minWidth: 240, background: 'var(--gray-50)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.5rem' }}>
+        <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color, padding: '0.3rem 0.5rem', borderBottom: `2px solid ${color}`, marginBottom: '0.5rem' }}>{title} ({count})</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>{children}</div>
+      </div>
+    )
+  }
+  function BoardView() {
+    return (
+      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', flexWrap: 'wrap', padding: '0 1.5rem' }}>
+        <Column title="Planned (Idea Bucket)" color="var(--purple)" count={plannedIdeas.length}>
+          {plannedIdeas.length === 0 && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', padding: '0.5rem' }}>No planned ideas. Set an idea's status to “Planned” in the Idea Bucket.</div>}
+          {plannedIdeas.map(i => (
+            <div key={i.id} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.5rem 0.6rem', fontSize: '0.82rem' }}>
+              <div>{i.text}</div>
+              <div style={{ display: 'flex', gap: '0.3rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
+                {i.nav_group && <span className="badge" style={{ background: 'var(--gray-100)', fontSize: '0.66rem' }}>{i.nav_group}{i.nav_item ? ` › ${i.nav_item}` : ''}</span>}
+                {(i.impact || i.effort) && <span className="badge" style={{ background: 'var(--gray-100)', fontSize: '0.66rem' }}>I{i.impact ?? '-'}/E{i.effort ?? '-'}</span>}
+              </div>
+            </div>
+          ))}
+        </Column>
+        <Column title="In Progress" color="var(--blue)" count={inProgressProjects.length}>
+          {inProgressProjects.length === 0 && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', padding: '0.5rem' }}>No active projects.</div>}
+          {inProgressProjects.map(p => {
+            const total = Number(p.task_count || 0), done = Number(p.done_count || 0)
+            const pct = total ? Math.round((done / total) * 100) : 0
+            const ph = currentPhase(p.id)
+            return (
+              <div key={p.id} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 6, padding: '0.5rem 0.6rem', fontSize: '0.82rem' }}>
+                <div style={{ fontWeight: 600 }}>{p.name}</div>
+                <div style={{ display: 'flex', gap: '0.3rem', margin: '0.3rem 0', flexWrap: 'wrap' }}>
+                  <StatusBadge status={p.status} />
+                  {ph != null && <span className="badge" style={{ background: 'var(--gray-100)', fontSize: '0.66rem' }}>Phase {ph}</span>}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <div style={{ flex: 1, height: 6, background: 'var(--gray-100)', borderRadius: 3, overflow: 'hidden' }}><div style={{ width: `${pct}%`, height: '100%', background: 'var(--green)' }} /></div>
+                  <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{done}/{total}</span>
+                </div>
+              </div>
+            )
+          })}
+        </Column>
+        <Column title="Done" color="var(--green)" count={doneProjects.length}>
+          {doneProjects.length === 0 && <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', padding: '0.5rem' }}>No completed projects.</div>}
+          {doneProjects.map(p => (
+            <div key={p.id} style={{ background: 'var(--card)', border: '1px solid var(--green)', borderRadius: 6, padding: '0.5rem 0.6rem', fontSize: '0.82rem', opacity: 0.85 }}>
+              <div style={{ fontWeight: 600 }}>{p.name}</div>
+              <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{Number(p.done_count || 0)}/{Number(p.task_count || 0)} tasks</div>
+            </div>
+          ))}
+        </Column>
+      </div>
+    )
+  }
+
+  const viewBtn = (key, label) => (
+    <button onClick={() => setRoadmapView(key)} style={{ padding: '0.4rem 0.8rem', background: roadmapView === key ? 'var(--blue)' : 'var(--gray-50)', color: roadmapView === key ? 'white' : 'var(--text)', border: 'none', borderRadius: 6, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}>{label}</button>
+  )
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
       {/* View toggle */}
-      <div style={{ display: 'flex', gap: '0.5rem' }}>
-        <button onClick={() => setRoadmapView('cards')} style={{ padding: '0.4rem 0.8rem', background: roadmapView === 'cards' ? 'var(--blue)' : 'var(--gray-50)', color: roadmapView === 'cards' ? 'white' : 'var(--text)', border: 'none', borderRadius: 6, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}>
-          🗂️ Cards
-        </button>
-        <button onClick={() => setRoadmapView('timeline')} style={{ padding: '0.4rem 0.8rem', background: roadmapView === 'timeline' ? 'var(--blue)' : 'var(--gray-50)', color: roadmapView === 'timeline' ? 'white' : 'var(--text)', border: 'none', borderRadius: 6, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}>
-          📅 Timeline
-        </button>
+      <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+        {viewBtn('board', '🗂️ Board')}
+        {viewBtn('releases', '🚢 Releases')}
+        {viewBtn('timeline', '📅 Timeline')}
+        <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>Board = planned ideas → active projects → done. Releases/Timeline are optional.</span>
       </div>
 
       {loading && <div className="opp-loading">Loading roadmap...</div>}
 
-      {!loading && (roadmapView === 'timeline' ? <TimelineView /> : (
+      {!loading && roadmapView === 'board' && <BoardView />}
+      {!loading && roadmapView === 'timeline' && <TimelineView />}
+
+      {!loading && roadmapView === 'releases' && (
       <>
       {siteReleases.map(r => {
         const relTasks = siteTasks.filter(t => String(t.release_id) === String(r.id))
@@ -2517,9 +2490,9 @@ function Roadmap({ projects }) {
         </div>
       )}
 
-      {!siteReleases.length && <div className="opp-empty" style={{ padding: '3rem', textAlign: 'center' }}>No releases yet. Create one in the Releases tab.</div>}
+      {!siteReleases.length && <div className="opp-empty" style={{ padding: '3rem', textAlign: 'center' }}>No releases yet (optional). Create one in the Releases tab, or use the Board view.</div>}
       </>
-      ))}
+      )}
     </div>
   )
 }
@@ -2649,6 +2622,40 @@ function Analysis({ siteParam = '' }) {
           </div>
         ))}
       </div>
+
+      {/* Estimate (human) vs Actual (AI) hours */}
+      {activeData.hours?.byProject?.length > 0 && (() => {
+        const h = activeData.hours
+        const max = Math.max(...h.byProject.flatMap(p => [p.est, p.actual]), 1)
+        return (
+          <div className="opp-section">
+            <div className="opp-header"><h3>⏱ Estimate vs Actual Hours</h3></div>
+            <div style={{ padding: '1rem 1.5rem' }}>
+              <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+                <div><div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>Human estimate</div><div style={{ fontWeight: 700, fontSize: '1.2rem', color: 'var(--blue)' }}>{h.totalEst}h</div></div>
+                <div><div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>AI actual</div><div style={{ fontWeight: 700, fontSize: '1.2rem', color: 'var(--green)' }}>{h.totalActual}h</div></div>
+                {h.ratio != null && <div><div style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>AI vs human</div><div style={{ fontWeight: 700, fontSize: '1.2rem' }}>{Math.round(h.ratio * 100)}%</div></div>}
+              </div>
+              {h.byProject.map(p => (
+                <div key={p.project_id} style={{ marginBottom: '0.7rem' }}>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text)', marginBottom: 3 }}>{p.name} <span style={{ color: 'var(--text-muted)' }}>· {p.tasks} done</span></div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: 2 }}>
+                    <span style={{ width: 46, fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>est</span>
+                    <div style={{ flex: 1, height: 14, background: 'var(--gray-100)', borderRadius: 7, overflow: 'hidden' }}><div style={{ width: `${(p.est / max) * 100}%`, height: '100%', background: 'var(--blue)' }} /></div>
+                    <span style={{ width: 52, textAlign: 'right', fontSize: '0.72rem', flexShrink: 0 }}>{p.est}h</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span style={{ width: 46, fontSize: '0.7rem', color: 'var(--text-muted)', flexShrink: 0 }}>actual</span>
+                    <div style={{ flex: 1, height: 14, background: 'var(--gray-100)', borderRadius: 7, overflow: 'hidden' }}><div style={{ width: `${(p.actual / max) * 100}%`, height: '100%', background: 'var(--green)' }} /></div>
+                    <span style={{ width: 52, textAlign: 'right', fontSize: '0.72rem', flexShrink: 0 }}>{p.actual}h</span>
+                  </div>
+                </div>
+              ))}
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: '0.5rem' }}>Done tasks with recorded actual time only. Estimate = human projection; actual = measured AI time.</p>
+            </div>
+          </div>
+        )
+      })()}
 
       <div className="home-grid">
         <div className="opp-section">

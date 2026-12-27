@@ -5,7 +5,7 @@ import { useTheme } from '../hooks/useTheme'
 import DenickLogo, { DenickIcon } from './DenickLogo'
 import CommandPalette from './CommandPalette'
 import { SiteSwitcherIcon } from './SiteIcon'
-import { ALL_NAV_GROUPS, isGroupVisibleForSite } from '../config/nav'
+import { ALL_NAV_GROUPS, isGroupVisibleForSite, isItemVisibleForSite } from '../config/nav'
 
 // Load collapsed sections from localStorage
 function loadCollapsedSections() {
@@ -141,7 +141,7 @@ export default function DenickLayout({ topbarRight, children }) {
                   <span style={{ fontSize: '0.5rem', transition: 'transform 0.2s', transform: collapsedSections[group.label] ? 'rotate(-90deg)' : 'rotate(0deg)' }}>▼</span>
                 </button>
               )}
-              {!collapsedSections[group.label] && group.items.map(item => {
+              {!collapsedSections[group.label] && group.items.filter(item => isItemVisibleForSite(item, activeSite)).map(item => {
                 const isActive = location.pathname === item.path || (item.path !== '/' && location.pathname.startsWith(item.path))
                 return (
                   <Link

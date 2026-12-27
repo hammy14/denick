@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import Runbooks from './Runbooks'
 import { authFetch } from '../../context/AuthContext'
 import { API_BASE } from '../../config/api'
 import { useSite } from '../../context/SiteContext'
@@ -49,7 +50,11 @@ export default function QRGPage() {
   const [viewerLoading, setViewerLoading] = useState(false)
   const [modal, setModal] = useState(null) // 'upload' | 'markdown' | 'link'
   const [editing, setEditing] = useState(null)
+  const [view, setView] = useState('docs') // docs | runbooks
   const objUrlRef = useRef('')
+  const segStyle = on => ({ padding: '0.4rem 1rem', borderRadius: 6, cursor: 'pointer', fontSize: '0.85rem',
+    border: `1px solid ${on ? 'var(--blue)' : 'var(--border)'}`, background: on ? 'var(--blue)' : 'var(--card)',
+    color: on ? 'white' : 'var(--text)', fontWeight: on ? 700 : 500 })
 
   const load = useCallback(async () => {
     if (!activeSite) return
@@ -143,6 +148,13 @@ export default function QRGPage() {
         <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>🔒 Admin only</span>
       </div>
 
+      {/* Section toggle: site documents vs operational runbooks */}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--sp-3)' }}>
+        <button onClick={() => setView('docs')} style={segStyle(view === 'docs')}>📄 Site Docs</button>
+        <button onClick={() => setView('runbooks')} style={segStyle(view === 'runbooks')}>📓 Runbooks</button>
+      </div>
+
+      {view === 'runbooks' ? <Runbooks /> : (<>
       {/* Toolbar */}
       <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', marginBottom: 'var(--sp-3)', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 220, display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, padding: '0.5rem 0.75rem' }}>
@@ -264,6 +276,8 @@ export default function QRGPage() {
           )}
         </div>
       </div>
+
+      </>)}
 
       {modal && (
         <DocModal

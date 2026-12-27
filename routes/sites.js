@@ -26,7 +26,8 @@ const FALLBACK_SITES = [
   { id: 3, name: 'Denick',         icon: '🛡️', db_name: 'Denick',         icon_path: '/site-icons/denick.svg',         domain: 'denick.com',         local_port: 5174, db_prefix: '', theme_color: '#3b82f6', is_active: 1, description: 'Admin portal for managing all sites', directory: '/Users/endimac/denick', backend_command: 'node server.js', backend_port: 3001, backend_dir: '', frontend_command: 'npm run dev', frontend_port: 5174, frontend_dir: '' },
   { id: 4, name: 'SoccerBeacon',   icon: '⚽', db_name: 'SoccerBeacon',   icon_path: '/site-icons/soccerbeacon.svg',   domain: 'soccerbeacon.com',   local_port: 3000, db_prefix: '', theme_color: '#10b981', is_active: 1, description: 'Global soccer coverage — leagues, stats, teams', directory: '/Users/endimac/soccerbeacon', backend_command: 'node server.js', backend_port: 5002, backend_dir: 'backend', frontend_command: 'npm run dev', frontend_port: 3000, frontend_dir: 'frontend' },
   { id: 5, name: 'CardVaultIndex', icon: '🔐', db_name: 'CardVaultIndex', icon_path: '/site-icons/cardvaultindex.svg', domain: 'cardvaultindex.com', local_port: 51762, db_prefix: '', theme_color: '#f59e0b', is_active: 1, description: 'Card indexing and pricing platform', directory: '/Users/endimac/cardvaultindex', backend_command: 'node server.js', backend_port: 3002, backend_dir: '', frontend_command: 'npm run dev', frontend_port: 51762, frontend_dir: '' },
-  { id: 6, name: 'Dark History America', icon: '📚', db_name: 'DarkHistoryAmerica', icon_path: '/site-icons/darkhistoryamerica.svg', domain: 'darkhistoryamerica.com', local_port: 5176, db_prefix: '', theme_color: '#8b5cf6', is_active: 1, description: 'Historical documentation and analysis platform', directory: '/Users/endimac/darkhistoryamerica', backend_command: 'node server.js', backend_port: 5007, backend_dir: '', frontend_command: 'npm run dev', frontend_port: 5176, frontend_dir: '' },
+  { id: 6, name: 'Dark History America', icon: '📜', db_name: 'DarkHistoryAmerica', icon_path: '/site-icons/darkhistoryamerica.svg', domain: 'darkhistoryamerica.com', local_port: 5176, db_prefix: '', theme_color: '#6E1414', is_active: 1, description: 'Historical documentation and analysis platform', directory: '/Users/endimac/darkhistoryamerica', backend_command: 'node server.js', backend_port: 5007, backend_dir: '', frontend_command: 'npm run dev', frontend_port: 5176, frontend_dir: '' },
+  { id: 9, name: 'CoachEric', icon: '🎯', db_name: '', icon_path: '', domain: 'coacheric.net', local_port: 5177, db_prefix: '', theme_color: '#14b8a6', is_active: 1, description: 'Coaching site — content, SEO, social, analytics', directory: '/Users/endimac/coacheric', backend_command: '', backend_port: null, backend_dir: '', frontend_command: 'npm run dev', frontend_port: 5177, frontend_dir: '' },
 ]
 
 async function ensureSitesTable(pool) {
@@ -295,6 +296,80 @@ export default function sitesRoutes(pools) {
     try {
       await getAuthPool().query('DELETE FROM sites WHERE id = ?', [req.params.id])
       res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // GET /sites/:id/sitemap-tree — fetch the site's live sitemap.xml (following one
+  // level of a sitemap index) and group the URLs into a path tree for the Site Map
+  // view. This reflects the real public-site structure, not the portal's tabs.
+  const fetchText = async (url, ms = 10000) => {
+    const ac = new AbortController()
+    const t = setTimeout(() => ac.abort(), ms)
+    try {
+      const resp = await fetch(url, { signal: ac.signal, redirect: 'follow', headers: { 'User-Agent': 'DenickSiteMap/1.0' } })
+      return { status: resp.status, text: await resp.text() }
+    } catch (e) { return { status: 0, text: '', error: e.message } }
+    finally { clearTimeout(t) }
+  }
+  const extractLocs = xml => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)]
+    .map(m => m[1].trim().replace(/&amp;/g, '&'))
+    .filter(u => /^https?:\/\//.test(u))
+
+  r.get('/sites/:id/sitemap-tree', requireAuth, async (req, res) => {
+    try {
+      const siteId = vInt(req.params.id, 1, 999999, true)
+      const [rows] = await getAuthPool().query('SELECT name, domain FROM sites WHERE id = ?', [siteId])
+      const site = rows[0]
+      if (!site?.domain) return res.status(400).json({ error: 'That site has no domain configured.' })
+      const base = `https://${String(site.domain).replace(/^https?:\/\//, '').replace(/\/+$/, '')}`
+
+      const sm = await fetchText(`${base}/sitemap.xml`)
+      if (sm.status !== 200) {
+        return res.json({ site: site.name, base, ok: false, status: sm.status, urlCount: 0, tree: [], message: `sitemap.xml not reachable (status ${sm.status || 'error'})` })
+      }
+      // Many SPA sites answer /sitemap.xml with their index.html (200) via a
+      // catch-all route. Treat anything that isn't an XML sitemap as "none".
+      if (!/<urlset[\s>]|<sitemapindex[\s>]/i.test(sm.text)) {
+        return res.json({ site: site.name, base, ok: false, status: 200, urlCount: 0, tree: [], message: 'No XML sitemap published at /sitemap.xml (the site returned a page, not a sitemap).' })
+      }
+
+      let locs = extractLocs(sm.text)
+      // A <sitemapindex> lists child sitemaps rather than pages — fetch up to 15.
+      if (/<sitemapindex[\s>]/i.test(sm.text)) {
+        const children = locs.slice(0, 15)
+        locs = []
+        for (const c of children) {
+          const cs = await fetchText(c)
+          if (cs.status === 200) locs.push(...extractLocs(cs.text))
+        }
+      }
+      locs = [...new Set(locs)]
+      const CAP = 2000
+      const capped = locs.length > CAP
+      const useLocs = locs.slice(0, CAP)
+
+      // Group pathnames into a nested tree. Each node: { __url?, __children }.
+      const root = {}
+      const ensure = (parent, key) => (parent[key] = parent[key] || { __children: {} })
+      for (const u of useLocs) {
+        let pathname
+        try { pathname = new URL(u).pathname } catch { continue }
+        const segs = pathname.split('/').filter(Boolean)
+        if (segs.length === 0) { ensure(root, '/').__url = u; continue }
+        let cursor = root
+        segs.forEach((seg, i) => {
+          const node = ensure(cursor, seg)
+          if (i === segs.length - 1) node.__url = u
+          cursor = node.__children
+        })
+      }
+      const toArr = obj => Object.keys(obj).sort().map(k => ({
+        segment: k === '/' ? '(home)' : k,
+        url: obj[k].__url || null,
+        children: toArr(obj[k].__children),
+      }))
+
+      res.json({ site: site.name, base, ok: true, urlCount: locs.length, capped, tree: toArr(root), fetchedAt: new Date().toISOString() })
     } catch (err) { sendError(res, err) }
   })
 

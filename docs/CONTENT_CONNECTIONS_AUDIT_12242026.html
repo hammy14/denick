@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Content Connections — Site Audit</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 9px 0 3px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 19%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .soon { color: #b4480b; font-weight: 700; }
+  .bad { color: #b4140b; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>Content Connections — Site Audit</h1>
+<p class="sub">Task #2557, project #125. Which sibling sites actually consume each portal-managed content type from the Denick admin portal. Portal content lives in the MariaDB database <code>tex7275_Content</code> and is exposed read-only through the public content API in <code>denick/routes/contentManagement.js</code>. Every "Connected" below is backed by a real fetch found in that site's repo (node_modules / dist / build excluded). "N/A" marks Denick itself, the source-of-truth admin portal, which manages this content rather than consuming the public API.</p>
+
+<h2>Portal public API (source of truth)</h2>
+<p>Mounted at <code>app.use('/api', contentManagementRoutes(pools))</code> in <code>denick/server.js:267</code>; GETs under <code>/content/public/</code> are left unauthenticated (<code>denick/server.js:161</code>) and send <code>Access-Control-Allow-Origin: *</code>. All four "live feed" types ship in one payload; articles have their own two endpoints.</p>
+<table>
+  <tr><th>Content type</th><th>Public endpoint</th><th>Served from (tex7275_Content table)</th></tr>
+  <tr><td class="k">Announcements</td><td><code>GET /api/content/public/:siteId</code> → <code>.announcements</code></td><td><code>announcements</code> — <code>contentManagement.js:131</code></td></tr>
+  <tr><td class="k">Tips</td><td><code>GET /api/content/public/:siteId</code> → <code>.tips</code></td><td><code>tips</code> — <code>contentManagement.js:146</code></td></tr>
+  <tr><td class="k">Hobby News</td><td><code>GET /api/content/public/:siteId</code> → <code>.news</code></td><td><code>news</code> — <code>contentManagement.js:158</code></td></tr>
+  <tr><td class="k">Affiliates</td><td><code>GET /api/content/public/:siteId</code> → <code>.affiliates</code> + <code>.affiliate_settings</code></td><td><code>affiliate_cards</code> / <code>affiliate_settings</code> — <code>contentManagement.js:170,182</code></td></tr>
+  <tr><td class="k">Articles</td><td><code>GET /api/content/public/:siteId/articles</code> and <code>.../articles/:slug</code></td><td><code>articles</code> — <code>contentManagement.js:193,214</code></td></tr>
+</table>
+<p class="muted">Admin-side CRUD and the <code>tex7275_Content</code> pool for affiliates/articles are in <code>denick/src/services/affiliatesApi.js</code> and <code>denick/src/services/articlesApi.js</code>.</p>
+
+<h2>Connection matrix</h2>
+<table>
+  <tr>
+    <th>Content type</th>
+    <th>CardSparky<br><span class="muted">site 1</span></th>
+    <th>CaseCipher<br><span class="muted">site 2</span></th>
+    <th>Denick<br><span class="muted">site 3</span></th>
+    <th>SoccerBeacon<br><span class="muted">site 4</span></th>
+    <th>CardVaultIndex<br><span class="muted">site 5</span></th>
+    <th>Dark History America<br><span class="muted">site 6</span></th>
+  </tr>
+  <tr>
+    <td class="k">Announcements</td>
+    <td class="ok">✓ Connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="muted">N/A (portal)</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+  </tr>
+  <tr>
+    <td class="k">Tips</td>
+    <td class="ok">✓ Connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="muted">N/A (portal)</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+  </tr>
+  <tr>
+    <td class="k">Hobby News</td>
+    <td class="ok">✓ Connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="muted">N/A (portal)</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+  </tr>
+  <tr>
+    <td class="k">Affiliates</td>
+    <td class="ok">✓ Connected</td>
+    <td class="ok">✓ Connected</td>
+    <td class="muted">N/A (portal)</td>
+    <td class="ok">✓ Connected</td>
+    <td class="ok">✓ Connected</td>
+    <td class="ok">✓ Connected</td>
+  </tr>
+  <tr>
+    <td class="k">Articles</td>
+    <td class="bad">— Not connected</td>
+    <td class="bad">— Not connected</td>
+    <td class="muted">N/A (portal)</td>
+    <td class="bad">— Not connected*</td>
+    <td class="ok">✓ Connected</td>
+    <td class="bad">— Not connected*</td>
+  </tr>
+</table>
+<p class="muted">* SoccerBeacon and Dark History America each render an <em>Articles/blog</em> section, but from their own site database (<code>tex7275_SoccerBeacon</code>, <code>tex7275_darkhistoryamerica</code>), not from the shared <code>tex7275_Content</code> portal articles API. See notes below.</p>
+
+<div class="grp">
+<h2>Announcements</h2>
+<p>Only <span class="ok">CardSparky</span> consumes portal announcements. It fetches the combined public payload once and feeds several Home sections.</p>
+<ul>
+  <li><strong>CardSparky ✓</strong> — <code>cardsparky/src/hooks/useSiteContent.js</code> fetches <code>${API.CONTENT}/public/${API.SITE_ID}</code> and maps <code>d.announcements</code> (line 21). <code>API.CONTENT</code> = <code>https://denick.com/api/content</code> in <code>cardsparky/src/config/api.js:17</code> (<code>VITE_DENICK_API_URL</code>, <code>.env.production:30</code>); <code>SITE_ID</code> = 1. Rendered on <code>cardsparky/src/pages/HomePage.jsx</code> (see header comment line 13).</li>
+  <li><strong>CaseCipher, SoccerBeacon, CardVaultIndex, Dark History America —</strong> no fetch of the <code>announcements</code> field found. These sites only call the portal for affiliate config (and CardVaultIndex for articles); none read the combined content payload.</li>
+  <li><span class="muted">Denick N/A</span> — managed in-portal via the admin route <code>/content/announcements</code> (<code>denick/src/config/nav.js:21</code>); the portal does not re-fetch its own public API.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Tips</h2>
+<p>Same single consumer as announcements: the tips array rides in the same <code>/content/public/:siteId</code> response.</p>
+<ul>
+  <li><strong>CardSparky ✓</strong> — <code>cardsparky/src/hooks/useSiteContent.js:22</code> maps <code>d.tips</code>; surfaced by the <code>RotatingTip</code> component on <code>cardsparky/src/pages/HomePage.jsx:35-55</code>.</li>
+  <li><strong>CaseCipher, SoccerBeacon, CardVaultIndex, Dark History America —</strong> not connected. (CaseCipher's <code>src/components/TipSubmission.jsx</code> POSTs user crime <em>tips</em> to its own <code>/tips</code> endpoint — unrelated to portal hobby tips.)</li>
+  <li><span class="muted">Denick N/A</span> — admin route <code>/content/tips</code> (<code>denick/src/config/nav.js:22</code>).</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Hobby News (news)</h2>
+<p>Portal news is the RSS → review → publish feed. Only CardSparky renders it.</p>
+<ul>
+  <li><strong>CardSparky ✓</strong> — <code>cardsparky/src/hooks/useSiteContent.js:23</code> maps <code>d.news</code>; dedicated page <code>cardsparky/src/components/LearnHub/HobbyNewsGuide.jsx</code> re-uses the same hook (header comment lines 4-8 describe the portal pipeline).</li>
+  <li><strong>CaseCipher, SoccerBeacon, CardVaultIndex, Dark History America —</strong> not connected. (CaseCipher's <code>schemaMarkup.js</code> "NewsArticle" is schema.org markup for case updates, not portal news.)</li>
+  <li><span class="muted">Denick N/A</span> — admin route <code>/content/news</code> (<code>denick/src/config/nav.js:23</code>); fetch job in <code>denick/routes/newsRss.js</code>.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Affiliates</h2>
+<p>The most widely adopted type: <span class="ok">all five</span> sibling sites pull their affiliate tracking IDs (<code>affiliate_settings</code>) from the portal. Each does it server-side and caches, so the browser stays same-origin and Denick isn't hammered; all fall back to env/last-good cache if Denick is briefly down.</p>
+<ul>
+  <li><strong>CardSparky ✓</strong> — <code>cardsparky/server.js:2558</code> (<code>GET /api/affiliate/config</code>) fetches <code>${DENICK_CONTENT_URL||'https://denick.com/api/content/public'}/${AFFILIATE_SITE_ID||'1'}</code> and reads <code>j.affiliate_settings</code> (amazon/ebay/tcgplayer). Client fallback config in <code>cardsparky/src/config/affiliate.js</code>; <code>affiliates</code> cards array also mapped in <code>useSiteContent.js:24</code>.</li>
+  <li><strong>CaseCipher ✓</strong> — <code>casecipher/server/routes/affiliate.js:24</code>, site 2, reads <code>affiliate_settings.amazon</code>.</li>
+  <li><strong>SoccerBeacon ✓</strong> — <code>soccerbeacon/backend/routes/affiliate.js:46</code>, site 4; client fallback <code>soccerbeacon/frontend/lib/affiliate.ts</code>.</li>
+  <li><strong>CardVaultIndex ✓</strong> — <code>cardvaultindex/src/routes/affiliate.js:43</code>, site 5; loaded at startup in <code>cardvaultindex/src/main.jsx:8</code>.</li>
+  <li><strong>Dark History America ✓</strong> — <code>darkhistoryamerica/darkhistoryamerica-app/routes/affiliate.js:32</code>, site 6.</li>
+  <li><span class="muted">Denick N/A</span> — admin-managed; source of <code>affiliate_cards</code> + <code>affiliate_settings</code>.</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Articles</h2>
+<p>Only <span class="ok">CardVaultIndex</span> renders portal articles. SoccerBeacon and Dark History America have article/blog features, but they are backed by each site's own database, not the shared content hub — so they are <span class="bad">not connected</span> to portal Articles.</p>
+<ul>
+  <li><strong>CardVaultIndex ✓</strong> — <code>cardvaultindex/src/routes/blog.js</code> server-renders SEO blog pages from the portal: <code>CONTENT_BASE = DENICK_CONTENT_URL || 'https://denick.com/api/content/public'</code> (line 13), <code>SITE_ID = 5</code> (line 14), and <code>fetchContent('/articles')</code> / <code>fetchContent('/articles/:slug')</code> hit <code>/content/public/5/articles[/:slug]</code> (lines 101-134,166). Mounted at <code>cardvaultindex/server.js:224</code> (Apache proxies <code>/blog</code>).</li>
+  <li><strong>CardSparky —</strong> not connected. No <code>/blog</code> route and no <code>/articles</code> fetch against the portal found.</li>
+  <li><strong>CaseCipher —</strong> not connected. No article consumer found.</li>
+  <li><strong>SoccerBeacon — not connected* </strong> to the portal content hub. Its <code>frontend/app/articles/*</code> pages call its own backend via <code>api.get('/articles')</code> (<code>frontend/lib/api.ts</code>, base <code>NEXT_PUBLIC_API_URL</code>), served by <code>backend/controllers/articleController.js</code> against <code>tex7275_SoccerBeacon</code> (<code>backend/config/database.js:9</code>) with a <code>leagues</code> join. Its admin screen links out to <code>denick.com/pp/articles</code> (<code>frontend/app/admin/page.tsx:125</code>) — a separate Pitch-Passport admin, not the <code>tex7275_Content</code> articles API.</li>
+  <li><strong>Dark History America — not connected* </strong> to the portal content hub. <code>darkhistoryamerica-app/routes/articles.js</code> serves its own <code>articles</code> table (history/haunted/state-guide, FK to <code>locations</code>) from <code>tex7275_darkhistoryamerica</code> (<code>.env</code> <code>DB_NAME</code>), with its own POST create. Not the shared content hub.</li>
+  <li><span class="muted">Denick N/A</span> — admin routes <code>/content/articles</code> and <code>/pp/articles</code> (<code>denick/src/config/nav.js:25,40</code>).</li>
+</ul>
+</div>
+
+<div class="grp">
+<h2>Recommendations to wire the gaps</h2>
+<ul>
+  <li><strong>Decide intent per site before wiring.</strong> Affiliates are universal; the gaps in Announcements / Tips / News / Articles may be deliberate (a crime-case site or football site has no use for TCG hobby news). Confirm which gaps are "should-have" vs "out of scope" before building.</li>
+  <li><strong>Reuse CardSparky's pattern for the live feed.</strong> The cleanest template is <code>cardsparky/src/hooks/useSiteContent.js</code> + <code>src/config/api.js</code>: one GET to <code>/api/content/public/:siteId</code> returns announcements, tips, news, affiliate cards and settings together. Any SPA site (CardVaultIndex) can drop this hook in with its own <code>SITE_ID</code> and render whichever sections apply.</li>
+  <li><strong>Add a shared "site content" fetch to the SSR sites.</strong> SoccerBeacon (Next.js) and Dark History America (Express SSR) already proxy Denick for affiliates; extend that same server-side fetch+cache helper to pull <code>announcements</code>/<code>news</code> if those sections are wanted, keeping the browser same-origin.</li>
+  <li><strong>Articles: unify or document the split.</strong> SoccerBeacon and Dark History America run their own article tables because their articles are domain-specific (league-linked, location-linked) and richer than the portal's generic <code>articles</code> schema. Either (a) accept two article systems and document that portal Articles are for generic SEO blog content (CardVaultIndex, CardSparky), or (b) if consolidation is desired, migrate those site tables into <code>tex7275_Content.articles</code> with extra columns and repoint via the <code>blog.js</code> pattern. Option (a) is lower risk.</li>
+  <li><strong>CardSparky Articles quick win.</strong> CardSparky consumes every live-feed type but not Articles. If portal blog content is intended for it, copy <code>cardvaultindex/src/routes/blog.js</code> (set <code>SITE_ID=1</code>) and proxy <code>/blog</code>; no schema work needed since the portal already serves site-1 articles.</li>
+  <li><strong>Standardize the env contract.</strong> All consumers already honor <code>DENICK_CONTENT_URL</code> (defaulting to <code>https://denick.com/api/content/public</code>) and a per-site <code>AFFILIATE_SITE_ID</code>/<code>CONTENT_SITE_ID</code>. Keep that convention for any new wiring so the loopback override keeps working on the shared VPS.</li>
+</ul>
+</div>
+
+<div class="foot">Denick admin portal · Content Connections Audit · 12/24/2026 · task #2557, project #125. Based on repo inspection of each site; portal content lives in tex7275_Content.</div>
+
+</body>
+</html>

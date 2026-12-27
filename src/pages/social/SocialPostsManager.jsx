@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { authFetch } from '../../context/AuthContext'
 import { API_BASE } from '../../config/api'
 import { useToast } from '../../components/Toast'
+import { useSite } from '../../context/SiteContext'
+import { siteQuery, scopedSiteId } from '../../config/socialScope'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { ARTICLES } from '../blog/BlogPage'
 
@@ -26,12 +28,14 @@ export default function SocialPostsManager() {
   const [tab, setTab] = useState('posts')
   const [filterStatus, setFilterStatus] = useState('')
   const [editing, setEditing] = useState(null)
+  const [templateEditing, setTemplateEditing] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const showToast = useToast()
+  const { activeSite } = useSite()
 
   async function loadAccounts() {
     try {
-      const r = await authFetch(`${API}/accounts`)
+      const r = await authFetch(`${API}/accounts${siteQuery(activeSite)}`)
       if (r.ok) setAccounts(await r.json())
     } catch (err) {
       // Silently fail
@@ -41,6 +45,8 @@ export default function SocialPostsManager() {
     try {
       const params = new URLSearchParams({ perpage: '100' })
       if (filterStatus) params.set('status', filterStatus)
+      const sid = scopedSiteId(activeSite)
+      if (sid) params.set('site_id', String(sid))
       const r = await authFetch(`${API}/posts?${params}`)
       if (r.ok) {
         const d = await r.json()
@@ -53,14 +59,14 @@ export default function SocialPostsManager() {
   }
   async function loadTemplates() {
     try {
-      const r = await authFetch(`${API}/templates`)
+      const r = await authFetch(`${API}/templates${siteQuery(activeSite)}`)
       if (r.ok) setTemplates(await r.json())
     } catch (err) {
       // Silently fail
     }
   }
 
-  useEffect(() => { loadAccounts(); loadPosts(); loadTemplates() }, [])
+  useEffect(() => { loadAccounts(); loadPosts(); loadTemplates() }, [activeSite])
   useEffect(() => { loadPosts() }, [filterStatus])
 
   // Post CRUD
@@ -86,8 +92,12 @@ export default function SocialPostsManager() {
 
   // Templates
   async function saveTemplate(t) {
-    const res = await authFetch(`${API}/templates`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(t) })
-    if (res.ok) { showToast('Template saved', 'success'); loadTemplates() }
+    const payload = { ...t, site_id: t.site_id ?? scopedSiteId(activeSite) }
+    const method = t.id ? 'PUT' : 'POST'
+    const url = t.id ? `${API}/templates/${t.id}` : `${API}/templates`
+    const res = await authFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    if (res.ok) { showToast(t.id ? 'Template updated' : 'Template saved', 'success'); setTemplateEditing(null); loadTemplates() }
+    else showToast('Failed to save template', 'error')
   }
 
   async function deleteTemplate(id) {
@@ -95,7 +105,11 @@ export default function SocialPostsManager() {
     showToast('Template deleted', 'info'); loadTemplates()
   }
 
-  function useTemplate(t) {
+  function newTemplate() {
+    return { id: null, name: '', body: '', hashtags: '', category: '', site_id: scopedSiteId(activeSite) }
+  }
+
+  function applyTemplate(t) {
     setEditing(prev => ({ ...(prev || newPost()), body: t.body, hashtags: t.hashtags || '' }))
     setTab('posts')
   }
@@ -109,7 +123,7 @@ export default function SocialPostsManager() {
   }
 
   function newPost() {
-    return { id: null, account_id: accounts[0]?.id || '', title: '', body: '', hashtags: '', status: 'Draft', scheduled_at: '', created_by: 'Eric' }
+    return { id: null, account_id: accounts[0]?.id || '', title: '', body: '', hashtags: '', status: 'Draft', scheduled_at: '', created_by: 'Eric', site_id: scopedSiteId(activeSite) }
   }
 
   const activeAccount = accounts.find(a => String(a.id) === String(editing?.account_id))
@@ -139,7 +153,7 @@ export default function SocialPostsManager() {
               {['Draft', 'Scheduled', 'Published', 'Failed'].map(s => <option key={s}>{s}</option>)}
             </select>
           </div>
-          <div className="opp-table-wrap">
+          <div className="opp-table-wrap" style={{ maxHeight: 'none', overflowY: 'visible' }}>
             <table className="opp-table">
               <thead><tr><th>Platform</th><th>Title / Body</th><th>Status</th><th>Scheduled</th><th>Actions</th></tr></thead>
               <tbody>
@@ -171,6 +185,12 @@ export default function SocialPostsManager() {
       {/* Templates */}
       {tab === 'templates' && (
         <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--sp-3)' }}>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              {templates.length ? `${templates.length} saved template(s)` : 'No saved templates yet — starter samples shown below.'}
+            </span>
+            <button className="btn-save" onClick={() => setTemplateEditing(newTemplate())}>+ New Template</button>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 'var(--sp-3)' }}>
             {(templates.length ? templates : DEFAULT_TEMPLATES).map((t, i) => (
               <div key={t.id || i} className="home-card" style={{ padding: 'var(--sp-3)' }}>
@@ -181,14 +201,49 @@ export default function SocialPostsManager() {
                 <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', lineHeight: 1.5, marginBottom: 'var(--sp-2)', whiteSpace: 'pre-wrap' }}>{t.body}</p>
                 {t.hashtags && <div style={{ fontSize: '0.75rem', color: 'var(--blue)' }}>{t.hashtags}</div>}
                 <div style={{ display: 'flex', gap: '0.25rem', marginTop: 'var(--sp-2)' }}>
-                  <button className="row-hover-btn" onClick={() => useTemplate(t)}>Use</button>
+                  <button className="row-hover-btn" onClick={() => applyTemplate(t)}>Use</button>
                   {!t.id && <button className="row-hover-btn" onClick={() => saveTemplate(t)}>Save to DB</button>}
+                  {t.id && <button className="row-hover-btn" onClick={() => setTemplateEditing(t)}>Edit</button>}
                   {t.id && <button className="row-hover-btn danger" onClick={() => deleteTemplate(t.id)}>Delete</button>}
                 </div>
               </div>
             ))}
           </div>
         </>
+      )}
+
+      {/* Template create/edit modal */}
+      {templateEditing && (
+        <div className="panel-overlay" onClick={e => e.target === e.currentTarget && setTemplateEditing(null)}>
+          <div className="panel" role="dialog" aria-modal="true" style={{ width: 520 }}>
+            <div className="panel-header">
+              <h3>{templateEditing.id ? 'Edit Template' : 'New Template'}</h3>
+              <button className="panel-close" onClick={() => setTemplateEditing(null)}>✕</button>
+            </div>
+            <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <div className="modal-field">
+                <label>Name *</label>
+                <input value={templateEditing.name} onChange={e => setTemplateEditing(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Blog Post Share" />
+              </div>
+              <div className="modal-field">
+                <label>Category</label>
+                <input value={templateEditing.category || ''} onChange={e => setTemplateEditing(p => ({ ...p, category: e.target.value }))} placeholder="e.g. Content, Market, Recap" />
+              </div>
+              <div className="modal-field">
+                <label>Body</label>
+                <textarea rows={5} value={templateEditing.body || ''} onChange={e => setTemplateEditing(p => ({ ...p, body: e.target.value }))} placeholder="Use placeholders like {title}, {url}, {value}" style={{ width: '100%', padding: '0.5rem 0.75rem', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: '0.88rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical' }} />
+              </div>
+              <div className="modal-field">
+                <label>Hashtags</label>
+                <input value={templateEditing.hashtags || ''} onChange={e => setTemplateEditing(p => ({ ...p, hashtags: e.target.value }))} placeholder="#sportscards #cardcollecting" />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn-cancel" onClick={() => setTemplateEditing(null)}>Cancel</button>
+              <button className="btn-save" onClick={() => saveTemplate(templateEditing)} disabled={!templateEditing.name}>{templateEditing.id ? 'Update' : 'Create'}</button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Blog to Social */}
@@ -211,7 +266,7 @@ export default function SocialPostsManager() {
       {/* Post Composer / Editor */}
       {editing && (
         <div className="panel-overlay" onClick={e => e.target === e.currentTarget && setEditing(null)}>
-          <div className="panel" role="dialog" aria-modal="true" style={{ maxWidth: 560 }}>
+          <div className="panel" role="dialog" aria-modal="true" style={{ width: 560, maxWidth: '95vw' }}>
             <div className="panel-header">
               <h3>{editing.id ? 'Edit Post' : 'New Post'}</h3>
               <button className="panel-close" onClick={() => setEditing(null)}>✕</button>

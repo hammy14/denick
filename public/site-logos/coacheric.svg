@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 650 220" role="img" aria-labelledby="title desc">
+  <title id="title">Coach Eric</title>
+  <desc id="desc">Compact CE club badge and Coach Eric wordmark.</desc>
+  <path d="M42 25 H182 L196 43 V110 C196 156 166 184 112 203 C58 184 28 156 28 110 V43 Z" fill="#16324A" />
+  <path d="M49 47 H175 V109 C175 141 154 162 112 180 C70 162 49 141 49 109 Z" fill="#1B4D7E" stroke="#3BA7E6" stroke-width="5" />
+  <path d="M112 49 V177 M50 111 H174" stroke="#4CAF50" stroke-width="4" opacity="0.9" />
+  <circle cx="112" cy="111" r="25" fill="none" stroke="#4CAF50" stroke-width="4" />
+  <text x="61" y="135" font-family="Avenir Next, Arial, sans-serif" font-size="83" font-weight="900" font-style="italic" letter-spacing="-13" fill="#FFFFFF">CE</text>
+  <circle cx="112" cy="173" r="9" fill="#FFD54F" stroke="#16324A" stroke-width="3" />
+  <text x="225" y="127" font-family="Avenir Next Rounded, Arial Rounded MT Bold, Trebuchet MS, sans-serif" font-size="72" font-weight="800" letter-spacing="-2" fill="#16324A">Coach Eric</text>
+  <rect x="229" y="147" width="358" height="7" rx="3.5" fill="#4CAF50" />
+</svg>

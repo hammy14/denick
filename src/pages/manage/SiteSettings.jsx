@@ -112,14 +112,64 @@ function QRModal({ site, onClose }) {
   )
 }
 
+// One node of the per-site sitemap tree (from GET /api/sites/:id/sitemap-tree).
+// Branches expand/collapse; leaves link to the live URL. First level is open.
+function SiteMapNode({ node, depth = 0 }) {
+  const hasKids = node.children && node.children.length > 0
+  const [open, setOpen] = useState(depth < 1)
+  return (
+    <div style={{ marginLeft: depth ? 14 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.12rem 0', fontSize: '0.8rem' }}>
+        {hasKids ? (
+          <button onClick={() => setOpen(o => !o)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)', fontSize: '0.6rem', width: 12, padding: 0 }}
+            aria-label={open ? 'Collapse' : 'Expand'}>{open ? '▼' : '▶'}</button>
+        ) : <span style={{ width: 12, display: 'inline-block' }} />}
+        {node.url
+          ? <a href={node.url} target="_blank" rel="noreferrer" style={{ color: 'var(--blue)', textDecoration: 'none', fontWeight: hasKids ? 600 : 400 }}>{node.segment}{hasKids ? '/' : ''}</a>
+          : <span style={{ fontWeight: 600 }}>{node.segment}/</span>}
+        {hasKids && <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>({node.children.length})</span>}
+      </div>
+      {open && hasKids && node.children.map((c, i) => <SiteMapNode key={c.segment + i} node={c} depth={depth + 1} />)}
+    </div>
+  )
+}
+
 export default function SiteSettings() {
-  const { sites, loadSites } = useSite()
+  const { sites, loadSites, activeSite } = useSite()
   const [editing, setEditing] = useState(null)
-  const [expandedId, setExpandedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(null)
   const [confirmDelete, setConfirmDelete] = useState(null)
   const [qrSite, setQrSite] = useState(null)
   const [showWizard, setShowWizard] = useState(false)
+  const [treeCache, setTreeCache] = useState({}) // { [siteId]: { loading, data, error } }
   const showToast = useToast()
+
+  // Scope which sites are shown: the Denick admin portal sees every site's map;
+  // an individual active site sees only its own. (Public-site structure — the
+  // portal Tab Matrix stays separate.)
+  const isDenick = activeSite?.id === 3 || activeSite?.name === 'Denick'
+  const visibleSites = isDenick ? sites : sites.filter(s => s.id === activeSite?.id)
+
+  // Keep a valid selection as the visible set changes.
+  useEffect(() => {
+    if (!visibleSites.length) { setSelectedId(null); return }
+    if (!visibleSites.some(s => s.id === selectedId)) setSelectedId(visibleSites[0].id)
+  }, [activeSite?.id, sites]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selected = sites.find(s => s.id === selectedId) || null
+
+  async function loadTree(siteId) {
+    setTreeCache(c => ({ ...c, [siteId]: { loading: true } }))
+    try {
+      const res = await authFetch(`${API}/${siteId}/sitemap-tree`)
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || `Failed (${res.status})`)
+      setTreeCache(c => ({ ...c, [siteId]: { loading: false, data } }))
+    } catch (e) {
+      setTreeCache(c => ({ ...c, [siteId]: { loading: false, error: e.message } }))
+    }
+  }
 
   async function save() {
     if (!editing?.name) return
@@ -132,7 +182,9 @@ export default function SiteSettings() {
 
   async function del(id) {
     await authFetch(`${API}/${id}`, { method: 'DELETE' })
-    showToast('Site removed', 'info'); setConfirmDelete(null); loadSites()
+    showToast('Site removed', 'info'); setConfirmDelete(null)
+    if (selectedId === id) setSelectedId(null)
+    loadSites()
   }
 
   return (
@@ -155,122 +207,109 @@ export default function SiteSettings() {
         >📱 QR Code</button>
       </div>
 
-      <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-          <thead>
-            <tr style={{ borderBottom: '2px solid var(--border)', background: 'var(--gray-50)' }}>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em', width: 40 }}>#</th>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Site</th>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'left', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Domain</th>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Backend</th>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Frontend</th>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Status</th>
-              <th style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)', fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sites.map(s => {
-              const isExpanded = expandedId === s.id
-              return [
-                <tr key={s.id}
-                  style={{ borderBottom: isExpanded ? 'none' : '1px solid var(--border)', borderLeft: `4px solid ${s.theme_color || 'var(--border)'}`, background: isExpanded ? 'var(--gray-50)' : 'var(--card)', cursor: 'pointer', transition: 'background 0.2s' }}
-                  onClick={() => setExpandedId(isExpanded ? null : s.id)}
-                  onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = 'var(--gray-50)' }}
-                  onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = 'var(--card)' }}
-                >
-                  <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontFamily: 'monospace', fontWeight: 700, color: 'var(--blue)', fontSize: '0.85rem' }}>#{s.id}</td>
-                  <td style={{ padding: '0.6rem 0.75rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <SiteSettingsIcon site={s} size={28} />
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{s.name}</div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{s.description || ''}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td style={{ padding: '0.6rem 0.75rem', color: s.domain ? 'var(--text)' : 'var(--text-muted)', fontSize: '0.85rem' }}>{s.domain || '—'}</td>
-                  <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontFamily: 'monospace', fontSize: '0.82rem' }}>
-                    {s.backend_port ? <span>:{s.backend_port}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                  </td>
-                  <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center', fontFamily: 'monospace', fontSize: '0.82rem' }}>
-                    {s.frontend_port ? <span>:{s.frontend_port}</span> : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                  </td>
-                  <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }}>
-                    <span className="badge" style={{ background: s.is_active ? 'rgba(16,185,129,0.1)' : 'var(--gray-100)', color: s.is_active ? 'var(--green)' : 'var(--text-muted)' }}>
-                      {s.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }} onClick={e => e.stopPropagation()}>
-                    <div style={{ display: 'flex', gap: '0.25rem', justifyContent: 'center' }}>
-                      <button className="row-hover-btn" onClick={() => setQrSite(s)} title="Share QR Code">📱</button>
-                      <button className="row-hover-btn" onClick={() => setEditing({ ...s })}>Edit</button>
-                      <button className="row-hover-btn danger" onClick={() => setConfirmDelete(s.id)}>Delete</button>
-                    </div>
-                  </td>
-                </tr>,
-                isExpanded && (
-                  <tr key={`${s.id}-detail`}>
-                    <td colSpan={7} style={{ padding: 0, background: 'var(--gray-50)', borderBottom: '1px solid var(--border)', borderLeft: `4px solid ${s.theme_color || 'var(--border)'}` }}>
-                      <div style={{ padding: '0.75rem 1.25rem 1rem', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                        {/* Site Info */}
-                        <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
-                          <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>📋 Site Info</div>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem' }}>
-                            {s.description && <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Purpose:</span> {s.description}</div>}
-                            <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Domain:</span> <strong>{s.domain || '—'}</strong></div>
-                            <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>DB Name:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.db_name || '—'}</code></div>
-                            {s.db_prefix && <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>DB Prefix:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.db_prefix}</code></div>}
-                            <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Directory:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.directory || '—'}</code></div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                              <span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Icon:</span>
-                              {s.icon_path ? <img src={s.icon_path} alt="" width={20} height={20} style={{ borderRadius: 3 }} /> : <span>{s.icon || '🌐'}</span>}
-                              <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.icon_path || 'emoji only'}</code>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                              <span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Theme:</span>
-                              <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: s.theme_color, border: '1px solid var(--border)' }} />
-                              <span style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{s.theme_color}</span>
-                            </div>
-                          </div>
-                        </div>
-                        {/* Config & Ports */}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                          {/* Backend Service */}
-                          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
-                            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>⚙️ Backend Service</div>
-                            {s.backend_command ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem' }}>
-                                <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Directory:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.directory}{s.backend_dir ? '/' + s.backend_dir : ''}</code></div>
-                                <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Command:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.backend_command}</code></div>
-                                <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Port:</span> <strong style={{ color: 'var(--blue)' }}>:{s.backend_port}</strong></div>
-                              </div>
-                            ) : (
-                              <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>Not configured</div>
-                            )}
-                          </div>
-                          {/* Frontend Service */}
-                          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
-                            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>🖥️ Frontend Service</div>
-                            {s.frontend_command ? (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem' }}>
-                                <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Directory:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.directory}{s.frontend_dir ? '/' + s.frontend_dir : ''}</code></div>
-                                <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Command:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{s.frontend_command}</code></div>
-                                <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Port:</span> <strong style={{ color: 'var(--green)' }}>:{s.frontend_port}</strong></div>
-                              </div>
-                            ) : (
-                              <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>Not configured</div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                ),
-              ]
-            })}
-          </tbody>
-        </table>
+      {/* Site toggle row — pick a site to see its info + live site map below.
+          Scope: Denick portal shows every site; an individual site shows only itself. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', padding: '0.75rem 1.25rem', borderBottom: '1px solid var(--border)' }}>
+        {visibleSites.map(s => {
+          const on = s.id === selectedId
+          return (
+            <button key={s.id} onClick={() => setSelectedId(s.id)}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.4rem 0.75rem', borderRadius: 8, cursor: 'pointer',
+                border: `1px solid ${on ? (s.theme_color || 'var(--blue)') : 'var(--border)'}`,
+                background: on ? `${s.theme_color || 'var(--blue)'}15` : 'var(--card)',
+                boxShadow: on ? `inset 0 0 0 1px ${s.theme_color || 'var(--blue)'}` : 'none',
+                fontWeight: on ? 700 : 500, color: 'var(--text)', fontSize: '0.82rem' }}>
+              <SiteSettingsIcon site={s} size={18} />
+              <span>{s.name}</span>
+              {!s.is_active && <span className="badge" style={{ background: 'var(--gray-100)', color: 'var(--text-muted)', fontSize: '0.6rem' }}>off</span>}
+            </button>
+          )
+        })}
       </div>
+
+      {!selected ? (
+        <div style={{ padding: '1.5rem 1.25rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Select a site above.</div>
+      ) : (
+        <div style={{ padding: '1rem 1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem', borderLeft: `4px solid ${selected.theme_color || 'var(--border)'}` }}>
+          {/* Selected site header + actions */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+            <SiteSettingsIcon site={selected} size={30} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700, fontSize: '1rem' }}>{selected.name} <span style={{ fontFamily: 'monospace', color: 'var(--blue)', fontSize: '0.8rem' }}>#{selected.id}</span></div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{selected.description || ''}</div>
+            </div>
+            <span className="badge" style={{ background: selected.is_active ? 'rgba(16,185,129,0.1)' : 'var(--gray-100)', color: selected.is_active ? 'var(--green)' : 'var(--text-muted)' }}>{selected.is_active ? 'Active' : 'Inactive'}</span>
+            <button className="row-hover-btn" onClick={() => setQrSite(selected)} title="Share QR Code">📱</button>
+            <button className="row-hover-btn" onClick={() => setEditing({ ...selected })}>Edit</button>
+            <button className="row-hover-btn danger" onClick={() => setConfirmDelete(selected.id)}>Delete</button>
+          </div>
+
+          {/* Info panel (same fields as before, now under the toggle) */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>📋 Site Info</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem' }}>
+                <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Domain:</span> <strong>{selected.domain || '—'}</strong></div>
+                <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>DB Name:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{selected.db_name || '—'}</code></div>
+                {selected.db_prefix && <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>DB Prefix:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{selected.db_prefix}</code></div>}
+                <div><span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Directory:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{selected.directory || '—'}</code></div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span style={{ color: 'var(--text-muted)', width: 80, display: 'inline-block' }}>Theme:</span>
+                  <span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 3, background: selected.theme_color, border: '1px solid var(--border)' }} />
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{selected.theme_color}</span>
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>⚙️ Backend Service</div>
+                {selected.backend_command ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem' }}>
+                    <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Command:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{selected.backend_command}</code></div>
+                    <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Port:</span> <strong style={{ color: 'var(--blue)' }}>:{selected.backend_port}</strong></div>
+                  </div>
+                ) : <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>Not configured</div>}
+              </div>
+              <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.5rem' }}>🖥️ Frontend Service</div>
+                {selected.frontend_command ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.82rem' }}>
+                    <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Command:</span> <code style={{ background: 'var(--gray-100)', padding: '0.15rem 0.4rem', borderRadius: 4, fontSize: '0.78rem' }}>{selected.frontend_command}</code></div>
+                    <div><span style={{ color: 'var(--text-muted)', width: 70, display: 'inline-block' }}>Port:</span> <strong style={{ color: 'var(--green)' }}>:{selected.frontend_port}</strong></div>
+                  </div>
+                ) : <div style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>Not configured</div>}
+              </div>
+            </div>
+          </div>
+
+          {/* Live site map (from the site's sitemap.xml) */}
+          <div style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
+            {(() => {
+              const t = treeCache[selected.id]
+              return (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>🗺️ Site Map <span style={{ textTransform: 'none', fontWeight: 400 }}>— public pages from <code style={{ background: 'var(--gray-100)', padding: '0 0.3rem', borderRadius: 3 }}>sitemap.xml</code></span></div>
+                    {t?.data?.ok && <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{t.data.urlCount} URLs{t.data.capped ? ' (capped)' : ''}</span>}
+                    <button className="row-hover-btn" style={{ marginLeft: 'auto' }} disabled={t?.loading} onClick={() => loadTree(selected.id)}>
+                      {t?.loading ? '⏳ Loading…' : t ? '↻ Refresh' : 'Load site map'}
+                    </button>
+                  </div>
+                  {!t && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Click “Load site map” to fetch {selected.domain || 'this site'}’s live page structure.</div>}
+                  {t?.loading && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Fetching sitemap…</div>}
+                  {t?.error && <div style={{ fontSize: '0.8rem', color: 'var(--red)' }}>⚠️ {t.error}</div>}
+                  {t?.data && !t.data.ok && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>ℹ️ {t.data.message}</div>}
+                  {t?.data?.ok && (
+                    <div style={{ maxHeight: 360, overflowY: 'auto', paddingRight: '0.25rem' }}>
+                      {t.data.tree.map((n, i) => <SiteMapNode key={n.segment + i} node={n} />)}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
+          </div>
+        </div>
+      )}
 
       {editing && (
         <div className="panel-overlay" onClick={e => e.target === e.currentTarget && setEditing(null)}>

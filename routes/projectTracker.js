@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { vStr, vInt, vFloat, vEnum, requireAuth, sendError, getPool } from './_helpers.js'
 import { logActivity } from './activity.js'
+import { planTimingTransition, measuredActualHours } from './taskTiming.js'
 
 const PT_SHIRT_WEIGHTS = { XS: 1, S: 3, M: 8, L: 20, XL: 40 }
 // Curated base list; unioned at request time with models actually recorded on
@@ -20,6 +21,17 @@ async function ensureProjectTracker(pool) {
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_site (site_id)
   ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`).catch(() => {})
+  // Optional nav context (Tab / Sub-tab-or-Page) so ideas carry structured
+  // location hints, chosen from the site's nav config.
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN nav_group VARCHAR(100) DEFAULT NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN nav_item VARCHAR(100) DEFAULT NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN nav_path VARCHAR(255) DEFAULT NULL`).catch(() => {})
+  // Lifecycle + history: status New/Considering/Planned/Declined/Asked; asked_at
+  // stamps when an idea was turned into a prompt. impact/effort (1-5) for ranking.
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN status VARCHAR(20) DEFAULT 'New'`).catch(() => {})
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN asked_at DATETIME DEFAULT NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN impact INT DEFAULT NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE idea_bucket_items ADD COLUMN effort INT DEFAULT NULL`).catch(() => {})
   await pool.query(`ALTER TABLE releases ADD COLUMN release_notes TEXT`).catch(() => {})
   await pool.query(`ALTER TABLE tasks MODIFY COLUMN status ENUM('Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled') DEFAULT 'Idea'`).catch(() => {})
   // 'Blocked' tracks a task waiting on a dependency (distinct from priority); 'Chore'/'Spike' cover non-feature work.
@@ -30,6 +42,14 @@ async function ensureProjectTracker(pool) {
   await pool.query(`ALTER TABLE tasks MODIFY COLUMN model VARCHAR(100) DEFAULT 'Auto'`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN plan TEXT`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN done TEXT`).catch(() => {})
+  // Persisted work-task timing so actual_hours survives a new Kiro session and
+  // resumes without inventing a start or counting idle/blocked time.
+  // started_at = first time the task went In Progress; work_started_at = the
+  // current running interval's start (NULL when not actively being worked);
+  // accumulated_seconds = measured work time banked across closed intervals.
+  await pool.query(`ALTER TABLE tasks ADD COLUMN started_at DATETIME NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks ADD COLUMN work_started_at DATETIME NULL`).catch(() => {})
+  await pool.query(`ALTER TABLE tasks ADD COLUMN accumulated_seconds INT NOT NULL DEFAULT 0`).catch(() => {})
   await pool.query(`ALTER TABLE projects ADD COLUMN site_id INT`).catch(() => {})
   await pool.query(`ALTER TABLE projects ADD INDEX idx_site_id (site_id)`).catch(() => {})
   await pool.query(`ALTER TABLE tasks ADD COLUMN work_id INT`).catch(() => {})
@@ -205,33 +225,85 @@ export default function projectTrackerRoutes(pools) {
   // Lightweight progress update — used by the "work tasks" flow to record
   // measured execution time and status without resending the whole task body.
   r.put('/pt/tasks/:id/progress', requireAuth, async (req, res) => {
-    const fields = []
-    const params = []
-    if (req.body.status !== undefined) {
-      const status = vEnum(req.body.status, ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled'])
-      if (status) { fields.push('status = ?'); params.push(status) }
-    }
-    if (req.body.actual_hours !== undefined && req.body.actual_hours !== '' && req.body.actual_hours !== null) {
-      fields.push('actual_hours = ?'); params.push(vFloat(req.body.actual_hours, 0))
-    }
-    if (req.body.done !== undefined) {
-      fields.push('done = ?'); params.push(vStr(req.body.done, 5000))
-    }
-    if (!fields.length) return res.status(400).json({ error: 'No valid fields to update' })
     try {
-      params.push(req.params.id)
+      const id = vInt(req.params.id, 1, 999999999)
+      // Validate the task exists before any timing math, so a stale/wrong id
+      // fails cleanly instead of silently updating nothing.
+      const [[task]] = await pt().query(
+        'SELECT id, status, started_at, work_started_at, accumulated_seconds FROM tasks WHERE id = ?', [id]
+      )
+      if (!task) return res.status(404).json({ error: 'Task not found' })
+
+      let nextStatus = null
+      if (req.body.status !== undefined) {
+        nextStatus = vEnum(req.body.status, ['Idea','Backlog','In Progress','Blocked','Manual','In Review','Done','Cancelled'])
+        if (!nextStatus) return res.status(400).json({ error: 'invalid status' })
+      }
+
+      const fields = []
+      const params = []
+      const wasRunning = !!task.work_started_at
+
+      // ── Timing state machine (decisions in routes/taskTiming.js) ──────────
+      // All elapsed math uses the DATABASE clock (NOW()/TIMESTAMPDIFF) — never the
+      // JS/client clock — so server/client clock skew can't corrupt the total.
+      const plan = planTimingTransition(wasRunning, nextStatus)
+      if (nextStatus) {
+        if (plan.anchor) fields.push('work_started_at = NOW()')
+        if (plan.setStartedAt) fields.push('started_at = COALESCE(started_at, NOW())')
+        if (plan.bank) {
+          fields.push('accumulated_seconds = accumulated_seconds + GREATEST(0, TIMESTAMPDIFF(SECOND, work_started_at, NOW()))')
+          fields.push('work_started_at = NULL')
+        }
+        fields.push('status = ?'); params.push(nextStatus)
+      }
+
+      // actual_hours: an explicit value always wins (manual override / backfill).
+      // On Done with no explicit value, derive it from measured time AFTER the
+      // final interval is banked below.
+      let explicitActual = null
+      if (req.body.actual_hours !== undefined && req.body.actual_hours !== '' && req.body.actual_hours !== null) {
+        explicitActual = vFloat(req.body.actual_hours, 0)
+        fields.push('actual_hours = ?'); params.push(explicitActual)
+      }
+
+      if (req.body.done !== undefined) { fields.push('done = ?'); params.push(vStr(req.body.done, 5000)) }
+
+      if (!fields.length) return res.status(400).json({ error: 'No valid fields to update' })
+      params.push(id)
       await pt().query(`UPDATE tasks SET ${fields.join(', ')} WHERE id = ?`, params)
-      const isDone = req.body.status === 'Done'
+
+      // Derive measured actual_hours on Done when none was supplied (the final
+      // interval is already banked into accumulated_seconds by the update above).
+      let actualHours = explicitActual
+      if (plan.deriveActualOnDone && explicitActual === null) {
+        const [[row]] = await pt().query('SELECT accumulated_seconds FROM tasks WHERE id = ?', [id])
+        actualHours = measuredActualHours(row.accumulated_seconds)
+        await pt().query('UPDATE tasks SET actual_hours = ? WHERE id = ?', [actualHours, id])
+      }
+
+      const isDone = nextStatus === 'Done'
       logActivity(authPool(), {
         userId: req.user?.id,
         action: isDone ? 'task_completed' : 'task_updated',
         entityType: 'task',
-        entityId: parseInt(req.params.id),
+        entityId: id,
         message: isDone
-          ? `Task #${req.params.id} marked Done${req.body.actual_hours != null ? ` (${req.body.actual_hours}h actual)` : ''}`
-          : `Task #${req.params.id} progress updated`
+          ? `Task #${id} marked Done${actualHours != null ? ` (${actualHours}h actual)` : ''}`
+          : `Task #${id} -> ${nextStatus || 'progress updated'}`
       })
-      res.json({ ok: true })
+
+      // Return timing state so a later session can resume without guessing.
+      const [[fresh]] = await pt().query(
+        'SELECT status, started_at, work_started_at, accumulated_seconds, actual_hours FROM tasks WHERE id = ?', [id]
+      )
+      res.json({ ok: true, timing: {
+        status: fresh.status,
+        started_at: fresh.started_at,
+        running: !!fresh.work_started_at,
+        accumulated_seconds: Number(fresh.accumulated_seconds || 0),
+        actual_hours: fresh.actual_hours,
+      } })
     } catch (err) { sendError(res, err) }
   })
 
@@ -441,7 +513,29 @@ export default function projectTrackerRoutes(pools) {
         : `SELECT YEARWEEK(updated_at, 1) as yw, COUNT(*) as cnt FROM tasks WHERE status = 'Done' AND updated_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY yw ORDER BY yw`
       const [velocity] = await pt().query(velocitySql, site_id ? [site_id] : [])
 
-      res.json({ tasksByStatus, tasksByType, tasksByPriority, tasksByShirt, projectStats, releaseStats, projectsWithShirt, velocity })
+      // Estimate (human) vs actual (AI) hours, over completed+timed tasks only
+      // (actual_hours is only recorded when a task is worked via #work-tasks).
+      const [hoursByProject] = await pt().query(
+        `SELECT p.id AS project_id, p.name,
+                ROUND(SUM(t.est_hours), 2)    AS est,
+                ROUND(SUM(t.actual_hours), 2) AS actual,
+                COUNT(*)                      AS tasks
+         FROM projects p JOIN tasks t ON t.project_id = p.id
+         WHERE t.status = 'Done' AND t.actual_hours IS NOT NULL ${site_id ? 'AND p.site_id = ?' : ''}
+         GROUP BY p.id, p.name HAVING actual > 0 ORDER BY p.name`,
+        site_id ? [site_id] : []
+      )
+      const totalEst = hoursByProject.reduce((s, r) => s + Number(r.est || 0), 0)
+      const totalActual = hoursByProject.reduce((s, r) => s + Number(r.actual || 0), 0)
+      const hours = {
+        byProject: hoursByProject.map(r => ({ project_id: r.project_id, name: r.name, est: Number(r.est || 0), actual: Number(r.actual || 0), tasks: Number(r.tasks) })),
+        totalEst: Math.round(totalEst * 100) / 100,
+        totalActual: Math.round(totalActual * 100) / 100,
+        // ratio of AI actual to human estimate (e.g. 0.1 = AI took 10% of the human estimate)
+        ratio: totalEst > 0 ? Math.round((totalActual / totalEst) * 1000) / 1000 : null,
+      }
+
+      res.json({ tasksByStatus, tasksByType, tasksByPriority, tasksByShirt, projectStats, releaseStats, projectsWithShirt, velocity, hours })
     } catch (err) { sendError(res, err) }
   })
 
@@ -951,41 +1045,102 @@ export default function projectTrackerRoutes(pools) {
       const raw = Array.isArray(req.body.items) ? req.body.items : (req.body.text != null ? [req.body.text] : [])
       const clean = raw.map(s => (vStr(String(s), 1000) || '').trim()).filter(Boolean)
       if (!clean.length) return res.status(400).json({ error: 'no items' })
+      // Optional nav context applied to every item added in this batch.
+      const navGroup = vStr(req.body.nav_group, 100) || null
+      const navItem = vStr(req.body.nav_item, 100) || null
+      const navPath = vStr(req.body.nav_path, 255) || null
       const [[{ maxo }]] = await pt().query('SELECT COALESCE(MAX(sort_order),0) AS maxo FROM idea_bucket_items WHERE site_id = ?', [siteId])
       let order = Number(maxo)
       const ids = []
       for (const text of clean) {
         order += 1
-        const [ins] = await pt().query('INSERT INTO idea_bucket_items (site_id, text, sort_order) VALUES (?,?,?)', [siteId, text, order])
+        const [ins] = await pt().query('INSERT INTO idea_bucket_items (site_id, text, sort_order, nav_group, nav_item, nav_path) VALUES (?,?,?,?,?,?)', [siteId, text, order, navGroup, navItem, navPath])
         ids.push(ins.insertId)
       }
       res.json({ ok: true, added: ids.length, ids })
     } catch (err) { sendError(res, err) }
   })
 
+  // Mark items as asked (called when their bullets are turned into a prompt).
+  // Keeps them as history instead of deleting — they move to "Previously asked".
+  r.post('/pt/idea-bucket/mark-asked', requireAuth, async (req, res) => {
+    try {
+      // Require site_id explicitly. vInt() falls back to its min when the value
+      // is missing, so a presence check must come first (not `if (!siteId)`).
+      const rawSite = req.body.site_id
+      if (rawSite == null || rawSite === '' || Number.isNaN(parseInt(rawSite, 10))) return res.status(400).json({ error: 'site_id required' })
+      const siteId = vInt(rawSite, 1, 999999999)
+      const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(n => vInt(n, 1, 999999999, true)).filter(Boolean)
+      if (!ids.length) return res.status(400).json({ error: 'ids required' })
+      const placeholders = ids.map(() => '?').join(',')
+      // Only mark items that belong to the given site and are not Declined. IDs
+      // from another site (cross-site) or Declined (rejected) items are ignored,
+      // so a stray/stale id can't silently flip another site's or a rejected idea.
+      const [result] = await pt().query(
+        `UPDATE idea_bucket_items SET status = 'Asked', asked_at = NOW()
+         WHERE id IN (${placeholders}) AND site_id = ? AND status <> 'Declined'`,
+        [...ids, siteId]
+      )
+      res.json({ ok: true, marked: result.affectedRows, requested: ids.length })
+    } catch (err) { sendError(res, err) }
+  })
+
+  // Update an item's lifecycle status and/or impact/effort scores (no text change).
+  r.put('/pt/idea-bucket/:id/meta', requireAuth, async (req, res) => {
+    try {
+      const id = vInt(req.params.id, 1, 999999999, true)
+      const sets = []
+      const params = []
+      const status = vEnum(req.body.status, ['New', 'Considering', 'Planned', 'Declined', 'Asked'])
+      if (status) { sets.push('status = ?'); params.push(status); if (status === 'Asked') sets.push('asked_at = NOW()') }
+      if (req.body.impact !== undefined) { sets.push('impact = ?'); params.push(req.body.impact == null || req.body.impact === '' ? null : vInt(req.body.impact, 1, 5)) }
+      if (req.body.effort !== undefined) { sets.push('effort = ?'); params.push(req.body.effort == null || req.body.effort === '' ? null : vInt(req.body.effort, 1, 5)) }
+      if (!sets.length) return res.status(400).json({ error: 'nothing to update' })
+      params.push(id)
+      await pt().query(`UPDATE idea_bucket_items SET ${sets.join(', ')} WHERE id = ?`, params)
+      res.json({ ok: true })
+    } catch (err) { sendError(res, err) }
+  })
+
   r.put('/pt/idea-bucket/:id', requireAuth, async (req, res) => {
     try {
+      const id = vInt(req.params.id, 1, 999999999, true)
       const text = vStr(req.body.text, 1000, true)
       if (!text || !text.trim()) return res.status(400).json({ error: 'text required' })
-      await pt().query('UPDATE idea_bucket_items SET text = ? WHERE id = ?', [text.trim(), vInt(req.params.id, 1, 999999999, true)])
+      // Nav context is optional; update it alongside the text when provided.
+      const navGroup = vStr(req.body.nav_group, 100) || null
+      const navItem = vStr(req.body.nav_item, 100) || null
+      const navPath = vStr(req.body.nav_path, 255) || null
+      await pt().query('UPDATE idea_bucket_items SET text = ?, nav_group = ?, nav_item = ?, nav_path = ? WHERE id = ?', [text.trim(), navGroup, navItem, navPath, id])
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
 
   r.delete('/pt/idea-bucket/:id', requireAuth, async (req, res) => {
     try {
-      await pt().query('DELETE FROM idea_bucket_items WHERE id = ?', [vInt(req.params.id, 1, 999999999, true)])
+      const id = vInt(req.params.id, 1, 999999999, true)
+      // Capture the text to the activity log before deleting so an accidental
+      // removal is recoverable (message is varchar(500), so it's capped).
+      const [[row]] = await pt().query('SELECT text, site_id FROM idea_bucket_items WHERE id = ?', [id])
+      await pt().query('DELETE FROM idea_bucket_items WHERE id = ?', [id])
+      if (row) {
+        await logActivity(authPool(), { siteId: row.site_id, userId: req.user?.id, action: 'idea_deleted', entityType: 'idea_bucket', entityId: id, message: `Idea bucket item deleted: "${row.text}"`.slice(0, 500) })
+      }
       res.json({ ok: true })
     } catch (err) { sendError(res, err) }
   })
 
-  // Clear a site's entire bucket.
+  // Clear a site's entire bucket (logs each item's text for recovery).
   r.delete('/pt/idea-bucket', requireAuth, async (req, res) => {
     try {
       const siteId = vInt(req.query.site_id, 1)
       if (!siteId) return res.status(400).json({ error: 'site_id required' })
+      const [rows] = await pt().query('SELECT id, text FROM idea_bucket_items WHERE site_id = ?', [siteId])
       await pt().query('DELETE FROM idea_bucket_items WHERE site_id = ?', [siteId])
-      res.json({ ok: true })
+      for (const row of rows) {
+        await logActivity(authPool(), { siteId, userId: req.user?.id, action: 'idea_deleted', entityType: 'idea_bucket', entityId: row.id, message: `Idea bucket item deleted (bulk clear): "${row.text}"`.slice(0, 500) })
+      }
+      res.json({ ok: true, cleared: rows.length })
     } catch (err) { sendError(res, err) }
   })
 

@@ -3,7 +3,7 @@ import { useSite } from '../../context/SiteContext'
 import { authFetch } from '../../context/AuthContext'
 import { API_BASE } from '../../config/api'
 import { resolveSiteIconSrc } from '../../components/SiteIcon'
-import { ALL_NAV_GROUPS, isGroupVisibleForSite } from '../../config/nav'
+import { ALL_NAV_GROUPS, isGroupVisibleForSite, isItemVisibleForSite } from '../../config/nav'
 
 // A site's brand logo, rendered at a fixed height with its aspect ratio
 // preserved (logos range from square marks to wide wordmarks). Source order:
@@ -117,7 +117,7 @@ export default function SiteTabMatrix() {
   // Count of available tabs per site (excludes coming-soon tabs), for the summary row.
   const totals = sites.map(site =>
     ALL_NAV_GROUPS.reduce(
-      (n, g) => n + (isGroupVisibleForSite(g, site) ? g.items.filter(i => !i.comingSoon).length : 0),
+      (n, g) => n + (isGroupVisibleForSite(g, site) ? g.items.filter(i => !i.comingSoon && isItemVisibleForSite(i, site)).length : 0),
       0
     )
   )
@@ -298,7 +298,7 @@ function GroupRows({ group, sites, cellBorder, stickyLeft, color, collapsed, onT
                 </td>
               )
             }
-            const has = isGroupVisibleForSite(group, site)
+            const has = isGroupVisibleForSite(group, site) && isItemVisibleForSite(item, site)
             return (
               <td
                 key={site.id}

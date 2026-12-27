@@ -49,7 +49,10 @@ import databaseRoutes from './routes/databases.js'
 import soccerBeaconRoutes from './routes/soccerBeacon.js'
 import redditRoutes from './routes/reddit.js'
 import contentManagementRoutes from './routes/contentManagement.js'
+import learnHubRoutes from './routes/learnHub.js'
 import cardsparkyMetricsRoutes from './routes/cardsparkyMetrics.js'
+import cardVaultIndexMetricsRoutes from './routes/cardVaultIndexMetrics.js'
+import coachEricMetricsRoutes from './routes/coachEricMetrics.js'
 import { runNewsFetch } from './routes/newsRss.js'
 import contentCalendarRoutes from './routes/contentCalendar.js'
 import siteMonitoringRoutes from './routes/siteMonitoring.js'
@@ -120,6 +123,7 @@ app.use(cors({
 // Affiliate image uploads are base64 JSON; allow a larger body on just that path
 // (parsed before the global 100kb parser, which then skips the already-read body).
 app.use('/api/affiliates/upload', express.json({ limit: '8mb' }))
+app.use('/api/learn/media', express.json({ limit: '8mb' }))
 app.use(express.json())
 
 // Cache headers
@@ -158,6 +162,9 @@ app.use('/api', (req, res, next) => {
   // Public, read-only site content (announcements/tips/news/affiliate) consumed
   // cross-origin by the sites (e.g. CardSparky). GET only.
   if (req.method === 'GET' && req.path.startsWith('/content/public/')) return next()
+  // Public, read-only Learn Hub content consumed cross-origin by the sites' render
+  // layers (same model as /content/public/). GET only.
+  if (req.method === 'GET' && req.path.startsWith('/content/learn/')) return next()
   requireAuth(req, res, next)
 })
 
@@ -191,7 +198,7 @@ const DB_LIST = process.env.DB_NAMES.split(',').map(s => s.trim()).filter(Boolea
 
 // Databases some route modules require even if they are omitted from DB_NAMES.
 // (The schema exists on the server; it just was not listed.)
-const EXTRA_DBS = ['tex7275_Content', 'tex7275_SoccerBeacon']
+const EXTRA_DBS = ['tex7275_Content', 'tex7275_SoccerBeacon', 'tex7275_CardVaultIndex', 'tex7275_CoachEric']
 for (const db of EXTRA_DBS) {
   if (!DB_LIST.includes(db)) DB_LIST.push(db)
 }
@@ -264,7 +271,10 @@ app.use('/api', databaseRoutes(pools))
 app.use('/api', soccerBeaconRoutes(pools))
 app.use('/api', redditRoutes(pools))
 app.use('/api', contentManagementRoutes(pools))
+app.use('/api', learnHubRoutes(pools))
 app.use('/api', cardsparkyMetricsRoutes(pools))
+app.use('/api', cardVaultIndexMetricsRoutes(pools))
+app.use('/api', coachEricMetricsRoutes(pools))
 app.use('/api/content-calendar', contentCalendarRoutes)
 app.use('/api/monitoring', siteMonitoringRoutes(pools))
 app.use('/api', crimeStatisticsRoutes(pools))

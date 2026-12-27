@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { authFetch } from '../../context/AuthContext'
 import { API_BASE } from '../../config/api'
-import { useToast } from '../../components/Toast'
 
 const API = `${API_BASE}/api`
 
@@ -214,15 +213,142 @@ function DatabaseDetail({ db, onClose }) {
   )
 }
 
+// ── Monitoring view (merged from the former Terminal "Database Monitor") ──────
+// Connection pools, DB sizes, and slow/long-running queries from /terminal/database/*.
+function MonitoringView() {
+  const [poolStats, setPoolStats] = useState([])
+  const [dbStatus, setDbStatus] = useState(null)
+  const [sizes, setSizes] = useState([])
+  const [slowQueries, setSlowQueries] = useState([])
+  const [loading, setLoading] = useState(true)
+
+  const fetchAll = useCallback(async () => {
+    try {
+      const [m, s, z, q] = await Promise.all([
+        authFetch(`${API}/terminal/database/metrics`).then(r => r.json()).catch(() => ({})),
+        authFetch(`${API}/terminal/database/status`).then(r => r.json()).catch(() => ({})),
+        authFetch(`${API}/terminal/database/sizes`).then(r => r.json()).catch(() => ({})),
+        authFetch(`${API}/terminal/database/slow-queries`).then(r => r.json()).catch(() => ({})),
+      ])
+      if (m.ok) setPoolStats(m.poolStats || [])
+      if (s.ok) setDbStatus(s)
+      if (z.ok) setSizes(z.sizes || [])
+      if (q.ok) setSlowQueries(q.slowQueries || [])
+    } catch (err) { console.error('DB monitoring fetch failed:', err) }
+    finally { setLoading(false) }
+  }, [])
+
+  useEffect(() => {
+    fetchAll()
+    const t = setInterval(fetchAll, 30000)
+    return () => clearInterval(t)
+  }, [fetchAll])
+
+  const recordSnapshot = async () => {
+    try { await authFetch(`${API}/terminal/database/metrics/record`, { method: 'POST' }); fetchAll() }
+    catch (err) { console.error('snapshot failed:', err) }
+  }
+
+  if (loading) return <div style={{ padding: '1.5rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>Loading database metrics…</div>
+
+  const totalSize = sizes.reduce((s, db) => s + parseFloat(db.size_mb || 0), 0)
+
+  return (
+    <>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 'var(--sp-3)' }}>
+        <button className="btn-save" onClick={recordSnapshot}>📸 Record Snapshot</button>
+      </div>
+
+      {/* Connection pools */}
+      <h4 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem' }}>Connection Pool Status</h4>
+      <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 'var(--radius)', marginBottom: 'var(--sp-4)' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+          <thead>
+            <tr style={{ background: 'var(--gray-50)', borderBottom: '1px solid var(--border)' }}>
+              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'left' }}>Database</th>
+              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Active</th>
+              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Idle</th>
+              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Queued</th>
+              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Limit</th>
+              <th style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>Health</th>
+            </tr>
+          </thead>
+          <tbody>
+            {poolStats.map(pool => {
+              const usage = pool.limit ? pool.active / pool.limit : 0
+              return (
+                <tr key={pool.database} style={{ borderBottom: '1px solid var(--border)' }}>
+                  <td style={{ padding: '0.5rem 0.75rem', fontFamily: 'monospace', fontSize: '0.8rem' }}>{pool.database.replace('tex7275_', '')}</td>
+                  <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>{pool.active}</td>
+                  <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>{pool.idle}</td>
+                  <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center', color: pool.queued > 0 ? 'var(--orange)' : 'inherit' }}>{pool.queued}</td>
+                  <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>{pool.limit}</td>
+                  <td style={{ padding: '0.5rem 0.75rem', textAlign: 'center' }}>
+                    <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: usage > 0.9 ? 'var(--red)' : usage > 0.7 ? 'var(--orange)' : 'var(--green)' }} />
+                  </td>
+                </tr>
+              )
+            })}
+            {poolStats.length === 0 && <tr><td colSpan={6} style={{ padding: '0.75rem', textAlign: 'center', color: 'var(--text-muted)' }}>No pool data</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Sizes */}
+      {sizes.length > 0 && (
+        <>
+          <h4 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem' }}>Database Sizes</h4>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '0.75rem', marginBottom: 'var(--sp-4)' }}>
+            {sizes.map(db => (
+              <div key={db.database_name} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem' }}>
+                <div style={{ fontFamily: 'monospace', fontSize: '0.8rem', marginBottom: '0.25rem' }}>{db.database_name.replace('tex7275_', '')}</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                  <span>{db.size_mb} MB</span><span>{db.table_count} tables</span>
+                </div>
+                <div style={{ marginTop: '0.5rem', height: 4, background: 'var(--gray-100)', borderRadius: 2, overflow: 'hidden' }}>
+                  <div style={{ height: '100%', width: `${Math.min(100, (parseFloat(db.size_mb) / Math.max(1, totalSize)) * 100)}%`, background: 'var(--blue)' }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      {/* Slow queries */}
+      {slowQueries.length > 0 && (
+        <>
+          <h4 style={{ margin: '0 0 0.5rem', fontSize: '0.9rem', color: 'var(--orange)' }}>⚠️ Slow / Long-Running Queries ({slowQueries.length})</h4>
+          <div style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden' }}>
+            {slowQueries.map((q, i) => (
+              <div key={i} style={{ padding: '0.6rem 0.75rem', borderBottom: '1px solid var(--border)', fontSize: '0.82rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                  <span><strong>{q.user}@{q.host}</strong> on {q.database || 'N/A'}</span>
+                  <span style={{ color: q.time > 10 ? 'var(--red)' : 'var(--orange)', fontWeight: 600 }}>{q.time}s</span>
+                </div>
+                {q.query && <div style={{ fontFamily: 'monospace', fontSize: '0.74rem', color: 'var(--text-muted)', wordBreak: 'break-all', maxHeight: 60, overflow: 'hidden' }}>{q.query.slice(0, 200)}{q.query.length > 200 ? '…' : ''}</div>}
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {dbStatus?.status && (
+        <p style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 'var(--sp-3)' }}>
+          Server: {parseInt(dbStatus.status.Threads_connected || 0)} threads connected · {parseInt(dbStatus.status.Slow_queries || 0)} slow queries (since server start) · auto-refreshes every 30s.
+        </p>
+      )}
+    </>
+  )
+}
+
 // ── Main Component ────────────────────────────────────────────────────────────
 export default function DatabaseManager() {
+  const [tab, setTab] = useState('monitoring') // monitoring | browse
   const [databases, setDatabases] = useState([])
   const [loading, setLoading] = useState(true)
   const [expandedDb, setExpandedDb] = useState(null)
   const [health, setHealth] = useState(null)
   const [search, setSearch] = useState('')
   const [siteFilter, setSiteFilter] = useState('')
-  const showToast = useToast()
 
   const loadDatabases = useCallback(async () => {
     setLoading(true)
@@ -241,10 +367,7 @@ export default function DatabaseManager() {
 
   const totalSize = databases.reduce((s, d) => s + (parseFloat(d.size_mb) || 0), 0)
   const totalTables = databases.reduce((s, d) => s + (d.table_count || 0), 0)
-  const totalViews = databases.reduce((s, d) => s + (d.view_count || 0), 0)
   const errorCount = databases.filter(d => d.status === 'error').length
-
-  // Get unique sites for filter
   const allSites = [...new Set(Object.values(DB_SITE_MAP).flat())]
 
   const filtered = databases.filter(d => {
@@ -256,45 +379,35 @@ export default function DatabaseManager() {
     return true
   })
 
+  const tabStyle = id => ({ padding: '0.4rem 1rem', borderRadius: 6, cursor: 'pointer', fontSize: '0.85rem',
+    border: `1px solid ${tab === id ? 'var(--blue)' : 'var(--border)'}`,
+    background: tab === id ? 'var(--blue)' : 'var(--card)', color: tab === id ? 'white' : 'var(--text)', fontWeight: tab === id ? 700 : 500 })
+
   return (
     <div className="opp-section">
-      {/* KPIs */}
       <div className="opp-header" style={{ marginBottom: 'var(--sp-3)' }}>
-        <h3>🗄️ Database Manager</h3>
+        <h3>🗄️ Databases</h3>
         <button className="btn-save" onClick={loadDatabases} disabled={loading}>{loading ? 'Loading...' : 'Refresh'}</button>
       </div>
 
+      {/* Combined KPI strip */}
       <div className="kpi-grid" style={{ marginBottom: 'var(--sp-4)' }}>
-        <div className="kpi-card">
-          <div className="kpi-label">Databases</div>
-          <div className="kpi-value">{databases.length}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Tables</div>
-          <div className="kpi-value">{totalTables}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Views</div>
-          <div className="kpi-value">{totalViews}</div>
-        </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Total Size</div>
-          <div className="kpi-value">{formatSize(totalSize)}</div>
-        </div>
-        {health && (
-          <div className="kpi-card">
-            <div className="kpi-label">Active Connections</div>
-            <div className="kpi-value">{health.totalActive} / {health.totalLimit}</div>
-          </div>
-        )}
-        {errorCount > 0 && (
-          <div className="kpi-card">
-            <div className="kpi-label">Errors</div>
-            <div className="kpi-value" style={{ color: 'var(--red)' }}>{errorCount}</div>
-          </div>
-        )}
+        <div className="kpi-card"><div className="kpi-label">Databases</div><div className="kpi-value">{databases.length}</div></div>
+        <div className="kpi-card"><div className="kpi-label">Total Tables</div><div className="kpi-value">{totalTables}</div></div>
+        <div className="kpi-card"><div className="kpi-label">Total Size</div><div className="kpi-value">{formatSize(totalSize)}</div></div>
+        {health && <div className="kpi-card"><div className="kpi-label">Active Connections</div><div className="kpi-value">{health.totalActive} / {health.totalLimit}</div></div>}
+        {errorCount > 0 && <div className="kpi-card"><div className="kpi-label">Errors</div><div className="kpi-value" style={{ color: 'var(--red)' }}>{errorCount}</div></div>}
       </div>
 
+      {/* Sub-tabs */}
+      <div style={{ display: 'flex', gap: '0.5rem', marginBottom: 'var(--sp-4)' }}>
+        <button onClick={() => setTab('monitoring')} style={tabStyle('monitoring')}>📊 Monitoring</button>
+        <button onClick={() => setTab('browse')} style={tabStyle('browse')}>🔎 Browse</button>
+      </div>
+
+      {tab === 'monitoring' && <MonitoringView />}
+
+      {tab === 'browse' && (<>
       {/* Filters */}
       <div style={{ display: 'flex', gap: '0.75rem', marginBottom: 'var(--sp-3)', flexWrap: 'wrap' }}>
         <input
@@ -366,6 +479,7 @@ export default function DatabaseManager() {
           </tbody>
         </table>
       </div>
+      </>)}
     </div>
   )
 }

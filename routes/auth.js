@@ -21,7 +21,6 @@ async function ensureUserSites(pool) {
   let users = []
   try { [users] = await pool.query('SELECT id, site_id FROM users WHERE id NOT IN (SELECT DISTINCT user_id FROM user_sites)') }
   catch { return }
-  if (!users.length) return
   let activeSites = []
   try { const [s] = await pool.query('SELECT id FROM sites WHERE is_active = 1'); activeSites = s.map(x => x.id) } catch { activeSites = [] }
   for (const u of users) {
@@ -32,10 +31,28 @@ async function ensureUserSites(pool) {
   }
 }
 
+// Keep "All Sites" users (site_id IS NULL) granted every active site. Without
+// this, a newly added site is invisible to existing admins until they are
+// re-granted by hand (exactly what happened when CoachEric was added). Runs on
+// startup; INSERT IGNORE only adds, never revokes, so it can't lock anyone out.
+async function ensureAllSitesGrants(pool) {
+  if (!pool) return
+  try {
+    await pool.query(`
+      INSERT IGNORE INTO user_sites (user_id, site_id)
+      SELECT u.id, s.id
+      FROM users u
+      JOIN sites s ON s.is_active = 1
+      WHERE u.site_id IS NULL
+    `)
+  } catch { /* table may not exist yet */ }
+}
+
 export default function authRoutes(pools) {
   const r = Router()
   const db = () => pools['tex7275_Auth']
   ensureUserSites(db()).catch(() => {})
+  ensureAllSitesGrants(db()).catch(() => {})
 
   // The list of site ids a user may access (empty array = no access).
   const allowedSites = async (userId) => {

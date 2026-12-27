@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Denick Social Media — Sub-Tab Guide</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 10px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; width: 20%; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .scope { display: inline-block; background: #e8f0ff; color: #0271eb; border-radius: 3px; padding: 0 5px; font-weight: 700; font-size: 9px; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>Denick Social Media — Sub-Tab Guide</h1>
+<p class="sub">What each sub-tab does, how it works, and how to use it. Updated 12/21/2026 (task #2356). <b>Site scoping:</b> every tab shows the <b>active site</b> from the top site selector; selecting <b>Denick</b> (the hub) shows all sites.</p>
+
+<div class="grp">
+<h2>Accounts <span class="scope">site-scoped</span></h2>
+<table>
+  <tr><th>What it does</th><td>Manages the social profiles a site links to (platform, handle, URL, icon, active, order). Active accounts feed the public site footer and the account picker when composing posts.</td></tr>
+  <tr><th>How it works</th><td>CRUD against <code>/social/accounts</code> (table <code>social_accounts</code>). Scoped to the active site; new accounts are tagged to it. The footer preview reflects the active site.</td></tr>
+  <tr><th>How to use</th><td>Pick the site in the selector → <b>+ Add Account</b> → choose platform, enter handle + profile URL → Save. Toggle the checkmark to activate/deactivate; drag/display-order controls footer order.</td></tr>
+  <tr><th>Notes</th><td>Admin-only for writes. Deleting an account leaves its posts intact.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Posts <span class="scope">site-scoped</span></h2>
+<table>
+  <tr><th>What it does</th><td>Authoring + tracking of social posts with a Draft → Scheduled → Published workflow. Three views: <b>Posts</b> (the list), <b>Templates</b>, and <b>From Blog</b>.</td></tr>
+  <tr><th>How it works</th><td>Posts are stored in <code>social_posts</code> via <code>/social/posts</code> (paginated, clamped). Publish uses <code>/social/posts/:id/publish</code>. Templates use <code>/social/templates</code> (table <code>social_templates</code>). The composer shows a live platform preview + character limit.</td></tr>
+  <tr><th>How to use</th><td><b>+ New Post</b> → pick account, write body (+ optional title/hashtags), set status or a schedule time → Save. <b>Templates:</b> + New Template to save reusable scaffolds (placeholders like <code>{title}</code>, <code>{url}</code>); "Use" drops one into the composer. <b>From Blog:</b> turn a blog article into a draft post.</td></tr>
+  <tr><th>Notes</th><td>"From Blog" currently uses a built-in article list (not yet per-site/API-driven — deferred). Posting here records your own content; it does not auto-publish to the live platforms (except Reddit).</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Calendar <span class="scope">site-scoped</span></h2>
+<table>
+  <tr><th>What it does</th><td>Shows your posts on a month grid by their scheduled (or published) date — the posting schedule at a glance.</td></tr>
+  <tr><th>How it works</th><td>Reads <code>/social/posts</code> for the active site and places each post on its date.</td></tr>
+  <tr><th>How to use</th><td>Scan upcoming scheduled posts and spot gaps/clumps. Create/edit the actual posts in the Posts tab.</td></tr>
+  <tr><th>Notes</th><td>A planning view — it reflects whatever is in Posts.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Analytics <span class="scope">site-scoped</span></h2>
+<table>
+  <tr><th>What it does</th><td>Overview of your posting activity: connected accounts, post counts by status, by platform, by month, and recent posts with engagement.</td></tr>
+  <tr><th>How it works</th><td>Computed from your own data in <code>social_accounts</code>/<code>social_posts</code> via <code>/social/analytics</code>. <b>It does not pull live metrics from the platforms.</b> Engagement numbers (likes/shares/etc.) are entered manually per post.</td></tr>
+  <tr><th>How to use</th><td>Use the counts to see output and cadence. Click <b>Update</b> on a post to hand-enter its engagement if you want to track it.</td></tr>
+  <tr><th>Notes</th><td>Real per-platform metrics would require connecting each network's API (OAuth per network) — intentionally not built (high cost, low ROI). The useful, free signal is the post counts.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Reddit <span class="scope">site-scoped</span></h2>
+<table>
+  <tr><th>What it does</th><td>The one platform with a real posting API here: draft, submit to Reddit, look up subreddits, and pull real post metrics.</td></tr>
+  <tr><th>How it works</th><td>Uses one configured Reddit account via <code>REDDIT_*</code> env credentials (OAuth), rate-limited, through <code>/reddit/*</code> (table <code>reddit_posts</code>).</td></tr>
+  <tr><th>How to use</th><td>Check the status line (connected vs not configured). <b>+ New Post</b> → pick a subreddit, choose text/link, write it → Save Draft or Submit. Use the Subreddits tab to read rules before posting.</td></tr>
+  <tr><th>Notes</th><td><b>Use it as a genuine participant, not a broadcaster.</b> Reddit penalizes link-dropping and automation; post useful content in relevant subreddits and follow each subreddit's rules. It's optional. One global account (not per-site).</td></tr>
+</table>
+</div>
+
+<p class="foot">Denick admin portal · Social Media Sub-Tab Guide · 12/21/2026 · reflects the Social Media Section Overhaul (project #108). Source of truth is the code (<code>routes/social.js</code>, <code>routes/reddit.js</code>, <code>src/pages/social/</code>).</p>
+</body>
+</html>

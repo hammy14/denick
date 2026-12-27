@@ -10,6 +10,30 @@ This steering file provides a consistent, repeatable process for creating projec
 
 ---
 
+## One prompt → one project (contract)
+
+Each `#project-creation` invocation produces **one project for one site from one prompt, built only after one approval.** Keep that scope tight:
+
+- **One site.** In a multi-root workspace, never guess the site. If the prompt doesn't name one and the active workspace isn't decisive, ask (one question) before planning. State the resolved site in the plan (`Site: Denick / id 3`).
+- **One project.** If the request's bullets cover **unrelated areas** (e.g. "SEO research" and "terminal cleanup"), don't force them into one project — recommend splitting into separate `#project-creation` runs and let the user pick, rather than creating a grab-bag.
+- **One approval.** Present the full plan once, ask every blocking question in that same response, then wait. Don't build in pieces across turns without approval.
+
+Preferred structured input (the Ideas → Copy AI Prompt button emits this; accept free-form too):
+
+```
+#project-creation
+Site: Denick
+Project: Research Tab Enhancements
+Mode: Create after approval        # or: Plan only
+Idea Bucket IDs: 1012, 1015        # optional, when sourced from the bucket
+Requests:
+- add CSV export to the research table   [Tab: SEO › Research]
+- save searches so I can re-run them
+- the keyword save button seems broken
+```
+
+If `Mode: Plan only`, produce the plan and stop (create nothing).
+
 ## Defaults (don't restate these in every prompt)
 
 These apply to every project/task created through this flow unless the user overrides them:
@@ -18,11 +42,22 @@ These apply to every project/task created through this flow unless the user over
 - **model** = the agent's current Kiro session model, verbatim (fallback `Auto`)
 - **actual_hours** = always empty at creation (set later by `#work-tasks`)
 - **site_id** = auto-detected from the active workspace (see map in Site IDs)
-- **status** = `Idea` for new tasks, `Active` for new projects
+- **status** = `Backlog` for new tasks (created ready to work), `Active` for new projects. `Idea` is reserved for un-triaged items in the Idea Bucket, not tasks created through this flow.
 
 > These are not optional template decoration. **Put `assignee`, `model`, and `est_hours` on every task object** — the generation agent must set them explicitly. The creation-script template includes an `assertTasks()` guard that throws if any of the three is missing, so an omission fails before anything is written rather than silently storing `""`/`null`. The API also now backfills `assignee` to `Eric` when blank as a safety net, but don't rely on it — set all three.
 
 So the minimal prompt is just the feature area plus bullets: `#project-creation Research Tab enhancements: <bullets>`.
+
+---
+
+## Check for duplicates first (don't re-create existing work)
+
+Before producing a plan, check whether the request (or parts of it) already exists, and call out any overlap in the approval plan instead of silently duplicating:
+
+- **Existing projects/tasks** for the target site — query the tracker (or review open projects) for matching titles/scope.
+- **The Idea Bucket** for that site — the bucket is the staging list of raw asks (see the Idea Bucket in the Project Tracker's Ideas area). Bullets there, including ones already marked "asked", are the source of truth for what's been requested before. Items may carry a Tab / Sub-tab / Page context tag; use it to locate the relevant code during review.
+
+If a bullet duplicates something already planned or asked, flag it in the plan (don't create a duplicate task) and ask whether to skip it, extend the existing work, or proceed anyway.
 
 ---
 
@@ -107,6 +142,7 @@ async function api(path, body) {
 | 4  | SoccerBeacon |
 | 5  | CardVaultIndex |
 | 6  | Dark History America |
+| 9  | CoachEric |
 
 ### Auto-detect site from workspace
 
@@ -120,6 +156,7 @@ When the user doesn't name a site, infer `site_id` from the active workspace fol
 | `soccerbeacon` | 4 | SoccerBeacon |
 | `cardvaultindex` | 5 | CardVaultIndex |
 | `darkhistoryamerica` | 6 | Dark History America |
+| `coacheric` | 9 | CoachEric |
 
 State the detected site in the approval plan ("Site: Denick / id 3") so the user can correct it. Ask only if the workspace isn't one of these.
 
@@ -163,7 +200,7 @@ Returns `{ ok: true, id }` — capture `id` to use as `project_id` for tasks.
 | title | string | Required | Clear, action-oriented task name |
 | description | string | Required | Detailed explanation of what needs to be done |
 | type | enum | Enhancement, Bug, Change Request, Chore, Spike | Default: Enhancement. Use **Chore** for deps/config/cleanup, **Spike** for research/investigation. |
-| status | enum | Idea, Backlog, In Progress, Blocked, Manual, In Review, Done, Cancelled | **Default on create: Idea.** Use **Blocked** for a task waiting on a dependency; use **Manual** for work the human must do by hand outside Kiro (e.g. DNS/GoDaddy change, Stripe dashboard, file upload, an external approval). |
+| status | enum | Idea, Backlog, In Progress, Blocked, Manual, In Review, Done, Cancelled | **Default on create: `Backlog`** — tasks from this flow are created ready to work. Reserve **Idea** for un-triaged items in the Idea Bucket. Use **Blocked** for a task waiting on a dependency; use **Manual** for work the human must do by hand outside Kiro (e.g. DNS/GoDaddy change, Stripe dashboard, file upload, an external approval). |
 | priority | enum | Low, Medium, High, Critical | See Priority Guidelines below |
 | shirt_size | enum | XS, S, M, L, XL | See Size Guidelines below |
 | assignee | string | Required | Person assigned (typically "Eric") |
@@ -224,6 +261,12 @@ Returns `{ ok: true, id }`.
 | **XL** | 16+ hours | Full systems, major refactors, multi-day efforts |
 
 ---
+
+## Plan depth, acceptance criteria, and XL splitting
+
+- **Scale plan depth to size.** An XS/S task needs 2–4 concrete steps; M needs ~5; L/XL needs the full step list plus the risks from the Review Lenses. Don't pad a tiny task with ceremony, and don't under-specify a large one.
+- **Give every task acceptance criteria.** End each `plan` with a short "Done when:" line stating the observable result (endpoint returns X, page shows Y, validation passes). This is what `#work-tasks` checks before marking Done.
+- **Split XL.** If a task is XL (16h+), split it into phased S/M/L tasks unless a genuine dependency forces it to stay whole (say why in the plan). Prefer independently shippable pieces.
 
 ## Hour Estimation Guidelines
 
@@ -304,7 +347,7 @@ Every task is tagged with a colored pill showing where it came from:
 Present the plan grouped by phase, in the exact order tasks will be worked. Each task line shows its pill, title, priority, and size:
 
 ```
-PROJECT: Denick Research Tab Enhancements 06252026   (Site: Denick / id 3)
+PROJECT: Denick Research Tab Enhancements 06_25_26   (Site: Denick / id 3)
 
 ── Phase 1: Foundation ──────────────────────────────
 🔴 Fix broken SEO keyword save endpoint        [Critical · S]
@@ -320,11 +363,13 @@ Totals: 5 tasks · 🔴1 🟢2 🔵2 · est ~34h human / ~17h AI · project size
 
 ### Ask Questions Before Building
 
-If anything is ambiguous, ask before generating the script. Common questions:
+Ask **every blocking question in one response** (don't dribble them out across turns), each with a recommended default so the user can reply "all defaults" in one line. Common questions:
+- Which site, if not stated (blocking in a multi-root workspace)
 - Priority or phase placement for a vague bullet point
 - Whether a 🔵 recommendation should be included or dropped
 - Scope boundaries ("does 'improve search' include filters, or just the query box?")
-- Which site, if not stated
+
+Keep 🔵 recommendations **proportionate and relevant** — only safeguards tied to the requested work, each with impact/effort. Don't pad the plan with unrelated improvements; if a worthwhile idea is out of scope, mention it in one line as "out of scope, add to Idea Bucket?" rather than as a task.
 
 Only after the user approves (and answers any open questions) generate the script per the template below.
 
@@ -357,8 +402,12 @@ async function api(path, body) {
   return data
 }
 
+// Auto-compute today's date as MM_DD_YY and append it to the project name — never
+// hardcode or leave a literal placeholder. (See Naming Conventions.)
+const DATE = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit' }).replace(/\//g, '_') // e.g. "12_24_26"
+
 const PROJECT = {
-  name: 'Project Name MMDDYYYY',
+  name: `Project Name ${DATE}`,
   description: 'Comprehensive description...',
   status: 'Active',
   site_id: 1  // See Site IDs
@@ -421,11 +470,25 @@ main()
 
 ---
 
+### Retry-safe creation & final duplicate check
+
+- **Re-check for duplicates right before creating** (not only during planning). Query existing projects for the same site with a matching name; if one already exists (e.g. a prior attempt half-succeeded), stop and report it instead of creating a second.
+- **Report what was created, in order.** The script prints the project id and each task id as they're created. If it fails partway, that output is the recovery record — on a retry, continue from the first uncreated task (or delete the partial project) rather than blindly re-running, which would create a duplicate project.
+- The `assertTasks()` guard runs before anything is written, so a malformed task set fails with nothing created.
+
 ## Naming Conventions
 
-- **Project Name**: `{SiteName} {Feature Area} {MMDDYYYY}` (e.g., "Denick Research Tab Enhancements 06082026")
-- **Script File**: `create-{site}-{feature}-{date}.js` (e.g., "create-denick-research-enhancements-06082026.js")
+- **Project Name**: `{SiteName} {Feature Area} {MM_DD_YY}` (e.g., "Denick Research Tab Enhancements 06_08_26")
+- **Script File**: `create-{site}-{feature}-{MM_DD_YY}.js` (e.g., "create-denick-research-enhancements-06_08_26.js")
 - **Task Titles**: Action-oriented, clear scope (e.g., "Implement Full CRUD Endpoints for SEO Keywords")
+
+> **Auto-add the date — don't leave a literal placeholder.** Compute *today's* date at script-generation time and inject it; never ship a name containing the literal `MM_DD_YY` / `MMDDYYYY`. Use:
+> ```javascript
+> const DATE = new Date().toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: '2-digit' }).replace(/\//g, '_') // e.g. "12_24_26"
+> ```
+> Then build names from it: `name: \`Denick Research Tab Enhancements ${DATE}\``.
+>
+> Note on format history: projects created before 12/24/26 used `MMDDYYYY` (e.g. `12212026`). New work uses `MM_DD_YY` per this convention; the two won't look identical in the project list. Don't rename old projects unless asked.
 
 ---
 
@@ -451,7 +514,7 @@ main()
 - [ ] Code was reviewed through all Review Lenses (downstream impact, security, data/migrations, error handling, tests, breaking changes); any that couldn't be assessed were called out
 - [ ] Preview & Approval plan was shown with phases, pills (🔴🟢🔵), and totals
 - [ ] All open questions answered and user gave explicit approval to build
-- [ ] Project name includes date and site reference
+- [ ] Project name includes the auto-computed current date (MM_DD_YY) and site reference — no literal placeholder left in
 - [ ] All tasks have: title, description, type, status, priority, size, assignee, phase, est_hours (human), model, plan
 - [ ] actual_hours is NOT set at creation (left empty for the work-tasks flow)
 - [ ] Phases are logical and sequential
@@ -470,7 +533,7 @@ main()
 
 ```
 Type:      Enhancement | Bug | Change Request | Chore | Spike
-Status:    Idea (default on create)
+Status:    Backlog (default on create; Idea is reserved for the Idea Bucket)
 Priority:  Critical | High | Medium | Low
 Size:      XS | S | M | L | XL
 Assignee:  Eric

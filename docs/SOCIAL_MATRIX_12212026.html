@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Denick Social Media Section — Architecture Matrix</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.38; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 12.5px; margin: 13px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 10px 0 4px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 7px; }
+  th, td { border: 1px solid #d5dae2; padding: 3.5px 6px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .warn { color: #b4480b; font-weight: 700; }
+  .ok { color: #1a7f37; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>Denick Social Media Section — Architecture Matrix</h1>
+<p class="sub">What exists, how it is built, and what it is used for. Generated 12/21/2026 (task #2310). Admin portal, site-scoped by <code>site_id</code>; data in the <code>tex7275_Social</code> database.</p>
+
+<div class="grp">
+<h2>At a glance</h2>
+<p>The Social section manages the social accounts shown in site footers, a draft/scheduled/published post workflow, an analytics overview, and a direct Reddit integration (OAuth submit + metrics). All pages call the API with <code>authFetch</code>.</p>
+<table>
+  <tr><th style="width:22%">Layer</th><th>Pieces</th></tr>
+  <tr><td>Pages (<code>src/pages/social/</code>)</td><td>SocialMediaManager (accounts), SocialPostsManager (posts), SocialCalendar, SocialAnalytics, RedditManager</td></tr>
+  <tr><td>Routes</td><td><code>routes/social.js</code> (accounts, posts, analytics, footer-links), <code>routes/reddit.js</code> (OAuth submit/draft/metrics)</td></tr>
+  <tr><td>Service</td><td><code>src/services/redditApi.js</code> (frontend Reddit wrapper)</td></tr>
+  <tr><td>Tables (<code>tex7275_Social</code>)</td><td><code>social_accounts</code>, <code>social_posts</code>, <code>reddit_posts</code></td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Pages — what they are and how they are built</h2>
+<table>
+  <tr><th style="width:20%">Page</th><th style="width:14%">Route</th><th>How it is built</th><th style="width:26%">Used for</th></tr>
+  <tr><td>SocialMediaManager.jsx</td><td><code>/social/accounts</code></td><td>Admin CRUD for social accounts via <code>/social/accounts</code>; fields platform, handle, profile_url, icon, active, order.</td><td>Managing which social profiles the sites link to.</td></tr>
+  <tr><td>SocialPostsManager.jsx</td><td><code>/social/posts</code></td><td>Post list + create/edit with status workflow (Draft/Scheduled/Published/Failed); paginated reads (clamped 1-200).</td><td>Authoring and tracking social posts.</td></tr>
+  <tr><td>SocialCalendar.jsx</td><td><code>/social/calendar</code></td><td>Calendar view over posts keyed by scheduled/published date.</td><td>Seeing the posting schedule at a glance.</td></tr>
+  <tr><td>SocialAnalytics.jsx</td><td><code>/social/analytics</code></td><td>Reads <code>/social/analytics</code>; renders account count, status split, by-platform, by-month, top posts.</td><td>Section health and output overview.</td></tr>
+  <tr><td>RedditManager.jsx</td><td><code>/social/reddit</code></td><td>Uses <code>redditApi.js</code> to check status, submit posts/drafts, pull metrics, manage subreddits.</td><td>Direct Reddit posting + performance tracking.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>API — <code>routes/social.js</code></h2>
+<table>
+  <tr><th style="width:30%">Endpoint</th><th>What it does</th></tr>
+  <tr><td><code>GET /social/accounts</code> (auth)</td><td>List accounts, optionally by site.</td></tr>
+  <tr><td><code>POST/PUT/DELETE /social/accounts[/:id]</code> (admin)</td><td>Account CRUD; validated inputs; required fields enforced on update; writes are activity-logged.</td></tr>
+  <tr><td><code>GET /social/footer-links</code> (public)</td><td>Active accounts for a site — feeds public site footers.</td></tr>
+  <tr><td><code>GET /social/posts</code> (auth)</td><td>Paginated post list (page/perpage validated + clamped) with account join.</td></tr>
+  <tr><td><code>POST/PUT/DELETE /social/posts[/:id]</code> (auth)</td><td>Post CRUD; status validated against the workflow enum; writes activity-logged; auto-stamps published_at.</td></tr>
+  <tr><td><code>GET /social/analytics</code> (auth)</td><td>Account count, status split, by-platform, by-month, top posts.</td></tr>
+</table>
+<h3>API — <code>routes/reddit.js</code> (all auth)</h3>
+<table>
+  <tr><th style="width:30%">Endpoint</th><th>What it does</th></tr>
+  <tr><td><code>GET /reddit/status</code></td><td>Whether creds are configured + live connection check.</td></tr>
+  <tr><td><code>GET /reddit/subreddit/:name</code></td><td>Subreddit info via the Reddit API.</td></tr>
+  <tr><td><code>POST /reddit/submit</code></td><td>Submit a post to Reddit (validated) and record it.</td></tr>
+  <tr><td><code>POST /reddit/drafts</code>, <code>POST /reddit/drafts/:id/submit</code></td><td>Save a draft (validated); later submit it.</td></tr>
+  <tr><td><code>GET /reddit/posts</code>, <code>PUT/DELETE /reddit/posts/:id</code></td><td>List / edit (drafts only) / delete tracked Reddit posts.</td></tr>
+  <tr><td><code>GET /reddit/posts/:id/metrics</code>, <code>POST /reddit/posts/refresh-metrics</code></td><td>Refresh score/comments from Reddit for one or all submitted posts.</td></tr>
+</table>
+<p class="muted">Reddit auth uses env creds (<code>REDDIT_CLIENT_ID/SECRET/USERNAME/PASSWORD</code>), an in-memory OAuth token cache, and a 60/min rate limiter.</p>
+</div>
+
+<div class="grp">
+<h2>Data model (<code>tex7275_Social</code>)</h2>
+<table>
+  <tr><th style="width:24%">Table</th><th>Key columns</th><th style="width:24%">Used by</th></tr>
+  <tr><td><code>social_accounts</code></td><td>platform, handle, profile_url, icon, is_active, display_order, site_id</td><td>Accounts page, footer-links, analytics</td></tr>
+  <tr><td><code>social_posts</code></td><td>account_id, title, body, media_urls, hashtags, status, scheduled_at, published_at, site_id, created_by</td><td>Posts, Calendar, Analytics</td></tr>
+  <tr><td><code>reddit_posts</code></td><td>site_id, subreddit, title, body, url, post_type, reddit_post_id, reddit_url, status, submitted_at, metrics</td><td>RedditManager</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>Known state (from review #2307)</h2>
+<ul>
+  <li><span class="ok">Fixed 12/2026:</span> posts pagination clamped (#2308); social.js + reddit.js now use shared validators, social writes are activity-logged, PUT accounts requires its fields, and <code>redditApi.js</code> checks <code>res.ok</code> (#2309).</li>
+  <li><span class="ok">Resolved 12/2026:</span> <code>social_templates</code> (a never-wired-up "reusable post templates" table) was dropped (#2346) — templated social posts are an anti-pattern and it had no data.</li>
+  <li><span class="warn">Open (proposed):</span> <code>/social/analytics</code> byPlatform uses an INNER JOIN, so posts with a null account_id drop out of the platform breakdown while still counting in totals.</li>
+</ul>
+</div>
+
+<p class="foot">Denick admin portal · Social Media Section Architecture Matrix · 12/21/2026 · source of truth is the code (<code>routes/social.js</code>, <code>routes/reddit.js</code>, <code>src/pages/social/</code>).</p>
+</body>
+</html>

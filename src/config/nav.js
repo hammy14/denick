@@ -23,7 +23,9 @@ export const ALL_NAV_GROUPS = [
     { key: 'news', path: '/content/news', label: 'Hobby News', icon: '📰' },
     { key: 'affiliates', path: '/content/affiliates', label: 'Affiliates', icon: '🔗' },
     { key: 'articles', path: '/content/articles', label: 'Articles', icon: '📝' },
-    { key: 'cardsparky-metrics', path: '/cardsparky/metrics', label: 'Card Tracked', icon: '🃏' },
+    { key: 'learn-hub', path: '/content/learn', label: 'Learn Hub', icon: '📚' },
+    { key: 'cardsparky-metrics', path: '/cardsparky/metrics', label: 'Card Tracked', icon: '🃏', siteIds: [1, 5, 3] },
+    { key: 'coacheric-metrics', path: '/coacheric/metrics', label: 'Coaching Metrics', icon: '⚽', siteIds: [9, 3] },
   ]},
   { label: 'SOCIAL MEDIA', cap: 'social', items: [
     { key: 'social-accounts', path: '/social/accounts', label: 'Accounts', icon: '📱' },
@@ -53,17 +55,6 @@ export const ALL_NAV_GROUPS = [
     { key: 'search-console', path: '/monitoring/search-console', label: 'Search Console', icon: '🔍' },
     { key: 'user-behavior', path: '/monitoring/user-behavior', label: 'User Behavior', icon: '🔥' },
   ]},
-  { label: 'TERMINAL OPERATIONS', sites: 'all', items: [
-    { key: 'terminal-health', path: '/terminal/health', label: 'Health Dashboard', icon: '💚' },
-    { key: 'terminal-control', path: '/terminal/control', label: 'Terminal Control', icon: '🎮' },
-    { key: 'terminal-alerts', path: '/terminal/alerts', label: 'Alerts & Notifications', icon: '🔔' },
-    { key: 'terminal-logs', path: '/terminal/logs', label: 'System Logs', icon: '📋' },
-    { key: 'terminal-performance', path: '/terminal/performance', label: 'Performance Metrics', icon: '📊' },
-    { key: 'terminal-backup', path: '/terminal/backup', label: 'Backup Status', icon: '💾' },
-    { key: 'terminal-config', path: '/terminal/config', label: 'Configuration', icon: '⚙️' },
-    { key: 'terminal-runbooks', path: '/terminal/runbooks', label: 'Runbooks', icon: '📖' },
-    { key: 'terminal-database', path: '/terminal/database', label: 'Database Monitor', icon: '🗄️' },
-  ]},
   { label: 'SITE MANAGEMENT', sites: 'all', items: [
     { key: 'logo', path: '/manage/logo', label: 'Logo', icon: '🃏' },
     { key: 'users', path: '/manage/users', label: 'Users', icon: '👥' },
@@ -89,4 +80,12 @@ export function isGroupVisibleForSite(group, site) {
   if (!caps) return group.cap !== 'soccer'
   if (group.cap === 'soccer') return on(caps.soccer)
   return caps[group.cap] === undefined ? true : on(caps[group.cap])
+}
+
+// Whether an individual nav item is available for a given site. An item with a
+// `siteIds` allow-list only shows for those site IDs; items without one follow
+// their group's visibility (handled by isGroupVisibleForSite).
+export function isItemVisibleForSite(item, site) {
+  if (!Array.isArray(item?.siteIds)) return true
+  return site?.id != null && item.siteIds.includes(site.id)
 }

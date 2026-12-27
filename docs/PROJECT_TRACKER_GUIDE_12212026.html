@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Project Tracker — Full Tab Guide</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 20%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>Project Tracker — Full Tab Guide</h1>
+<p class="sub">What every tab does, how it works, and how to use it. Updated 12/21/2026 (task #2506, reflects project #118). Everything is scoped by the top <b>site selector</b>; <b>Denick</b> shows all-sites where applicable. Data lives in <code>tex7275_ProjectTracker</code>; writes go through the API, never direct SQL.</p>
+
+<div class="grp">
+<h2>The two flows that drive it</h2>
+<table>
+  <tr><th style="width:22%"></th><th><code>#project-creation</code></th><th><code>#work-tasks</code></th></tr>
+  <tr><td class="k">You give</td><td>site + feature area + bullets</td><td>task IDs or a range</td></tr>
+  <tr><td class="k">Kiro does</td><td>reviews code, checks for duplicates, tags 🔴/🟢/🔵, phases, estimates, <b>shows a plan and waits</b></td><td>marks In Progress, implements, validates, marks Done</td></tr>
+  <tr><td class="k">Sets</td><td><code>est_hours</code> (human), tasks created as <b>Backlog</b></td><td><code>actual_hours</code> (measured AI time), status</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>📁 Projects</h2>
+<table>
+  <tr><td class="k">What</td><td>The master list of projects for the site, grouped Open (Active/In Progress/On Hold) vs Closed (Completed/Cancelled), each with a health score and task progress.</td></tr>
+  <tr><td class="k">How</td><td>Reads <code>/pt/projects</code> (+ <code>/pt/project-health</code>). Click a row to expand its tasks inline.</td></tr>
+  <tr><td class="k">Use</td><td><b class="new">New:</b> change a project's status straight from the collapsed row's dropdown (no need to expand). <b>+ New Project</b> for a blank one; <b>+ AI Project</b> to generate a phased plan from a description. Templates seed common project shapes.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>✅ Tasks</h2>
+<table>
+  <tr><td class="k">What</td><td>All tasks, grouped by phase or status, with type/priority/size, assignee, and est vs actual hours.</td></tr>
+  <tr><td class="k">How</td><td>Reads <code>/pt/tasks</code>. Inline-edit status/priority/size. A group header can build a ready-to-paste <code>#work-tasks</code> prompt for its tasks.</td></tr>
+  <tr><td class="k">Use</td><td>Create tasks via <code>#project-creation</code> (they arrive as <b>Backlog</b>), then run them with <code>#work-tasks</code>, which fills <code>actual_hours</code>.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>🚢 Releases <span class="muted">(optional)</span></h2>
+<table>
+  <tr><td class="k">What</td><td>Versioned releases that tasks can be linked to, with release notes and dates.</td></tr>
+  <tr><td class="k">How</td><td><code>/pt/releases</code>. Tasks carry an optional <code>release_id</code>.</td></tr>
+  <tr><td class="k">Use</td><td><b class="new">Optional by design</b> — the continuous-deploy flow (Idea Bucket → project → work-tasks → deploy) doesn't require releases. Use them only if you want to batch work under a named version. The Roadmap no longer depends on them.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>💡 Ideas &amp; the Idea Bucket</h2>
+<table>
+  <tr><td class="k">What</td><td>Two things: the <b>Idea Bucket</b> (a per-site staging list of raw asks) and the <b>Ideas</b> backlog (committed tasks in <code>Idea</code> status).</td></tr>
+  <tr><td class="k">How</td><td>Bucket = <code>/pt/idea-bucket</code> (<code>idea_bucket_items</code>). Each item can carry a Tab / Sub-tab / Page tag, a status, and Impact/Effort scores.</td></tr>
+  <tr><td class="k">Use the Bucket</td><td>
+    <ul>
+      <li>Add ideas one-per-line; optionally tag the <b>Tab / Sub-tab / Page</b> (dropdowns from the site's nav) so Kiro locates the code faster.</li>
+      <li><b class="new">Status lifecycle</b> New / Considering / Planned / Declined / Asked, plus <b>Impact/Effort (1–5)</b> and a <b>Sort by value</b> toggle — it's a real prioritizable backlog.</li>
+      <li><b class="new">↗ Promote</b> a single idea straight into a task on an existing project, or a brand-new project seeded from it.</li>
+      <li><b>📋 Copy AI prompt</b> turns the active bullets into a <code>#project-creation</code> prompt and <b class="new">moves them to "Previously asked"</b> (history) so you don't re-ask. Adding a near-duplicate is flagged.</li>
+      <li>Deleting an item is recoverable — the text is written to the activity log.</li>
+    </ul>
+  </td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>🗺 Roadmap <span class="new">(rebuilt)</span></h2>
+<table>
+  <tr><td class="k">What</td><td>A board of what's actually happening, not an empty release timeline.</td></tr>
+  <tr><td class="k">How</td><td>Three columns: <b>Planned</b> (Idea Bucket items with status = Planned) → <b>In Progress</b> (Active projects, with current phase + done/total progress) → <b>Done</b> (completed projects), scoped to the site.</td></tr>
+  <tr><td class="k">Use</td><td>Default <b>Board</b> view. Mark an idea "Planned" in the bucket and it appears in the Planned column. <b>Releases</b> and <b>Timeline</b> remain as optional secondary views for anyone who uses releases.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>📊 Analysis</h2>
+<table>
+  <tr><td class="k">What</td><td>Charts of tasks by status/type/priority/size, project stats, velocity, site comparison, and <b class="new">Estimate vs Actual hours</b> (human est vs measured AI time, per project + totals + ratio).</td></tr>
+  <tr><td class="k">How</td><td><code>/pt/analysis</code>. Current-site and All-sites views.</td></tr>
+  <tr><td class="k">Use</td><td>Watch the est-vs-actual ratio to calibrate future estimates; use velocity + health to spot stalled projects.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>📰 Weekly Digest</h2>
+<table>
+  <tr><td class="k">What</td><td>A rolling summary: tasks completed, created, projects progressed, and ideas added over a chosen window (days).</td></tr>
+  <tr><td class="k">How</td><td><code>/pt/weekly-digest?days=N</code>, site-scoped.</td></tr>
+  <tr><td class="k">Use</td><td>A quick "what moved this week" status read.</td></tr>
+</table>
+</div>
+
+<p class="foot">Denick admin portal · Project Tracker Full Tab Guide · 12/21/2026 · reflects project #118 enhancements. Source of truth is the code (<code>src/pages/projects/ProjectTracker.jsx</code>, <code>routes/projectTracker.js</code>).</p>
+</body>
+</html>

@@ -23,6 +23,8 @@ import AffiliateManager from './pages/content/AffiliateManager'
 import ArticleManager from './pages/content/ArticleManager'
 import NewsManager from './pages/content/NewsManager'
 import CardSparkyMetrics from './pages/CardSparkyMetrics'
+import CoachEricMetrics from './pages/CoachEricMetrics'
+import LearnHub from './pages/content/LearnHub'
 import SeoResearch from './pages/seo/SeoResearch'
 import SeoAuditChecklist from './pages/seo/SeoAuditChecklist'
 import AnalyticsDashboard from './pages/analytics/AnalyticsDashboard'
@@ -41,15 +43,8 @@ import RankTracking from './pages/monitoring/RankTracking'
 import SystemMetrics from './pages/monitoring/SystemMetrics'
 import SearchConsole from './pages/monitoring/SearchConsole'
 import UserBehavior from './pages/monitoring/UserBehavior'
-import TerminalHealth from './pages/terminal/TerminalHealth'
-import TerminalControl from './pages/terminal/TerminalControl'
-import TerminalAlerts from './pages/terminal/TerminalAlerts'
-import TerminalLogs from './pages/terminal/TerminalLogs'
-import TerminalPerformance from './pages/terminal/TerminalPerformance'
-import TerminalBackup from './pages/terminal/TerminalBackup'
-import TerminalConfig from './pages/terminal/TerminalConfig'
-import TerminalRunbooks from './pages/terminal/TerminalRunbooks'
-import TerminalDatabase from './pages/terminal/TerminalDatabase'
+
+
 import CrimeStatisticsDashboard from './pages/projects/CrimeStatisticsDashboard'
 import CrimeHeatmap from './pages/projects/CrimeHeatmap'
 import VictimDemographicsAnalysis from './pages/projects/VictimDemographicsAnalysis'
@@ -118,7 +113,9 @@ function AppContent() {
         <Route path="/content/news" element={<NewsManager />} />
         <Route path="/content/affiliates" element={<AffiliateManager />} />
         <Route path="/content/articles" element={<ArticleManager />} />
+        <Route path="/content/learn" element={<LearnHub />} />
         <Route path="/cardsparky/metrics" element={<CardSparkyMetrics />} />
+        <Route path="/coacheric/metrics" element={<CoachEricMetrics />} />
         {/* Social */}
         <Route path="/social/accounts" element={<SocialMediaManager />} />
         <Route path="/social/posts" element={<SocialPostsManager />} />
@@ -134,16 +131,8 @@ function AppContent() {
         <Route path="/monitoring/rank-tracking" element={<RankTracking />} />
         <Route path="/monitoring/search-console" element={<SearchConsole />} />
         <Route path="/monitoring/user-behavior" element={<UserBehavior />} />
-        {/* Terminal Operations */}
-        <Route path="/terminal/health" element={<TerminalHealth />} />
-        <Route path="/terminal/control" element={<TerminalControl />} />
-        <Route path="/terminal/alerts" element={<TerminalAlerts />} />
-        <Route path="/terminal/logs" element={<TerminalLogs />} />
-        <Route path="/terminal/performance" element={<TerminalPerformance />} />
-        <Route path="/terminal/backup" element={<TerminalBackup />} />
-        <Route path="/terminal/config" element={<TerminalConfig />} />
-        <Route path="/terminal/runbooks" element={<TerminalRunbooks />} />
-        <Route path="/terminal/database" element={<TerminalDatabase />} />
+
+
         {/* Soccer Beacon */}
         <Route path="/pp/leagues" element={<PPLeagues />} />
         <Route path="/pp/teams" element={<PPTeams />} />

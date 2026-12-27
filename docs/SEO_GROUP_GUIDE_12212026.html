@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SEO Group — How It Works</title>
+<style>
+  @page { size: letter; margin: 0.55in 0.5in; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1f2b; font-size: 10px; line-height: 1.4; margin: 0; }
+  h1 { font-size: 19px; margin: 0 0 2px; color: #0271eb; }
+  h2 { font-size: 13px; margin: 14px 0 5px; padding-bottom: 3px; border-bottom: 2px solid #0271eb; color: #0b1f3a; }
+  h3 { font-size: 11px; margin: 9px 0 3px; color: #0b1f3a; }
+  .sub { color: #5b6472; font-size: 9.5px; margin: 0 0 9px; }
+  p { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+  th, td { border: 1px solid #d5dae2; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef4fe; color: #0b1f3a; font-weight: 700; }
+  td.k { width: 19%; font-weight: 600; }
+  code { background: #eef1f5; padding: 0 3px; border-radius: 3px; font-size: 9px; }
+  ul { margin: 4px 0; padding-left: 16px; }
+  li { margin: 2px 0; }
+  .muted { color: #5b6472; }
+  .new { color: #1a7f37; font-weight: 700; }
+  .soon { color: #b4480b; font-weight: 700; }
+  .foot { margin-top: 12px; color: #5b6472; font-size: 8.5px; border-top: 1px solid #d5dae2; padding-top: 5px; }
+  .grp { page-break-inside: avoid; }
+</style>
+</head>
+<body>
+<h1>SEO Group — How It Works</h1>
+<p class="sub">How the whole SEO group works and how to use it. Updated 12/21/2026 (task #2521, project #121). Everything is scoped to the top <b>site selector</b>. Companion to the <code>SEO_MATRIX</code> reference. Data lives in <code>tex7275_Auth</code> (seo_* tables), API under <code>/api/seo</code>.</p>
+
+<div class="grp">
+<h2>At a glance — two tabs</h2>
+<table>
+  <tr><th style="width:22%">Tab</th><th>Purpose</th></tr>
+  <tr><td class="k">🎯 Research</td><td>Plan and track what to rank for: keywords, competitors, content gaps, with analytics + a recommendation engine and CSV import.</td></tr>
+  <tr><td class="k">🔍 Audit</td><td>Track technical SEO health against a checklist of issues, audit items, and best practices — now saved per site.</td></tr>
+</table>
+</div>
+
+<div class="grp">
+<h2>🎯 Research</h2>
+<p class="muted">Site-aware. Five sub-tabs; create with the <code>+ Add</code> buttons (or press <code>n</code>). <b class="new">Saving now shows a success/error toast</b>, and the add/edit dialogs use the standard portal modal.</p>
+<table>
+  <tr><td class="k">Keywords</td><td>Track target keywords with Volume, Difficulty, Intent, current Position (with up/down change), and the Target Page. Search + filter by volume/difficulty + sort. A keyword with no page gets a one-click <b>Gap</b> button to create a content gap. CSV import/export at the bottom.</td></tr>
+  <tr><td class="k">Competitors</td><td>Cards per competitor: URL, domain authority, traffic estimate, and Strengths / Weaknesses / Our Opportunity.</td></tr>
+  <tr><td class="k">Content Gaps</td><td>Topics you should cover, each with a status you click to cycle Missing → Partial → Covered, plus page, priority, owner, target date.</td></tr>
+  <tr><td class="k">Analytics</td><td>Counts + breakdowns (keywords by volume/difficulty/intent, gap coverage %, quick-wins and stale-gap insights).</td></tr>
+  <tr><td class="k">Recommendations</td><td>A rule engine that surfaces next actions: quick wins, stale gaps, unmapped keywords, competitive targets, gap-completion progress.</td></tr>
+</table>
+<p class="muted">How to use: pick the site, add keywords (or import a CSV), map each to a target page, turn unmapped ones into content gaps, and work the Recommendations list.</p>
+</div>
+
+<div class="grp">
+<h2>🔍 Audit</h2>
+<p class="muted">A manual checklist across three sub-tabs. <b class="new">Progress is now saved on the server, per site</b> (previously it was per-browser and shared across all sites) and survives devices/users. Each item has a stable key, there's a <b>Reset</b>, and the Overall % is safe when a section is empty.</p>
+<table>
+  <tr><td class="k">Technical Issues</td><td>Collapsible categories (by severity) of common technical problems, each with a description + suggested fix. Check items as you resolve them.</td></tr>
+  <tr><td class="k">Audit Checklist</td><td>Grouped checklist of audit steps to work through.</td></tr>
+  <tr><td class="k">Best Practices</td><td>A list of SEO best practices to confirm.</td></tr>
+  <tr><td class="k">KPIs</td><td>Issues Resolved, Checklist Done, Best Practices, and an Overall % across all three.</td></tr>
+</table>
+<p class="muted">How to use: select the site, work each tab's checkboxes; progress is saved automatically for that site. Use Reset to start a fresh pass.</p>
+</div>
+
+<div class="grp">
+<h2>Where the data comes from</h2>
+<table>
+  <tr><td class="k">Today</td><td>Research data (keywords/competitors/gaps) is what you enter or CSV-import. Audit is a manual checklist. Neither yet reads your live site automatically.</td></tr>
+  <tr><td class="k"><span class="soon">Coming (Phase 3)</span></td><td><b>Real on-page audit (#2166):</b> a crawler that inspects your actual pages (titles/meta/canonical/sitemap/robots/alt/404s) and reports real findings. <b>Google Search Console (#2164):</b> free live data — real queries, clicks, positions, indexing — after a one-time GSC verification + OAuth setup. These turn the Audit/Research from manual into data-driven.</td></tr>
+</table>
+</div>
+
+<p class="foot">Denick admin portal · SEO Group — How It Works · 12/21/2026 · project #121. Source of truth is the code (<code>src/pages/seo/</code>, <code>routes/seoResearch.js</code>). Reference companion: SEO_MATRIX_12212026.html.</p>
+</body>
+</html>

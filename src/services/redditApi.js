@@ -12,6 +12,7 @@ export const redditApi = {
   // Check connection status
   async getStatus() {
     const res = await authFetch(`${API}/status`)
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed to fetch Reddit status')
     return res.json()
   },
 
@@ -58,6 +59,7 @@ export const redditApi = {
     if (status) params.set('status', status)
     if (subreddit) params.set('subreddit', subreddit)
     const res = await authFetch(`${API}/posts?${params}`)
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Failed to fetch posts')
     return res.json()
   },
 
