@@ -3,10 +3,13 @@
 // look without the package hard-coding a theme.
 import React from 'react'
 import { ArticleBody } from './renderBody.jsx'
+import { KnowledgeCheck } from './KnowledgeCheck.jsx'
 
 const DEFAULT_TOKENS = { accent: '#0271eb', levelBg: '#eef4fe', levelFg: '#0b1f3a', maxWidth: 820 }
 
-export default function LearnArticleView({ article, widgets = {}, tools = {}, tokens = {} }) {
+// onQuizResult({ passed, score }) fires when the article's knowledge check is
+// submitted; the site uses it to mark the article complete on pass (#2657).
+export default function LearnArticleView({ article, widgets = {}, tools = {}, tokens = {}, onQuizResult }) {
   if (!article) return null
   const t = { ...DEFAULT_TOKENS, ...tokens }
   return (
@@ -19,6 +22,9 @@ export default function LearnArticleView({ article, widgets = {}, tools = {}, to
         {article.excerpt && <p className="learnhub-excerpt" style={{ color: '#5b6472', fontSize: '1.05rem' }}>{article.excerpt}</p>}
       </header>
       <ArticleBody body={article.body} widgets={widgets} tools={tools} />
+      {article.quiz && article.quiz.questions && article.quiz.questions.length > 0 && (
+        <KnowledgeCheck quiz={article.quiz} accent={t.accent} onResult={onQuizResult} />
+      )}
     </article>
   )
 }

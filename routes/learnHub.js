@@ -271,14 +271,19 @@ export default function learnHubRoutes(pools) {
       const [rows] = await content().query(
         `SELECT a.slug, COALESCE(las.variant_title, a.title) AS title, a.level, a.excerpt,
                 COALESCE(las.variant_body, a.body) AS body, a.seo_title, a.seo_description,
-                a.updated_at, las.variant_body IS NOT NULL AS is_variant
+                a.quiz, a.updated_at, las.variant_body IS NOT NULL AS is_variant
            FROM learn_articles a
            JOIN learn_article_sites las ON las.article_id = a.id AND las.site_id = ? AND las.is_published = 1
           WHERE a.slug = ? AND ${LIVE}
           LIMIT 1`,
         [siteId, slug]
       )
-      if (rows.length) return res.json({ article: rows[0] })
+      if (rows.length) {
+        const article = rows[0]
+        // MariaDB returns JSON columns as strings — parse quiz so the client gets an object.
+        if (typeof article.quiz === 'string') { try { article.quiz = JSON.parse(article.quiz) } catch { article.quiz = null } }
+        return res.json({ article })
+      }
       // Not live — resolve a redirect (site-specific first, then global).
       const [[redir]] = await content().query(
         `SELECT to_slug FROM learn_redirects WHERE from_slug = ? AND (site_id = ? OR site_id IS NULL)
