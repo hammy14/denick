@@ -490,6 +490,57 @@ export default function learnHubRoutes(pools) {
     } catch (err) { sendError(res, err) }
   })
 
+  // AI-assisted variant drafting (#2662): adapt a base article's domain terms
+  // (sports <-> TCG) into a per-site DRAFT variant for an editor to review + edit.
+  // Rules-based today (no LLM configured); the term maps are the pluggable seam.
+  // Always writes is_published=0 — it never auto-publishes. Returns base + draft
+  // so the editor can diff before publishing manually.
+  const TERM_MAPS = {
+    // base (sports) -> target (TCG), applied when drafting for a TCG site (e.g. 5)
+    toTCG: [
+      [/\bsports\s+cards?\b/gi, 'trading cards'], [/\bsportscards?\b/gi, 'trading cards'],
+      [/\brookie\s+cards?\b/gi, 'first-edition cards'], [/\brookies?\b/gi, 'debuts'],
+      [/\bteams?\b/gi, 'decks'], [/\brosters?\b/gi, 'collections'],
+      [/\bseasons?\b/gi, 'sets'], [/\bleagues?\b/gi, 'formats'], [/\bathletes?\b/gi, 'characters'],
+    ],
+    // base (TCG) -> target (sports), applied when drafting for a sports site (e.g. 1)
+    toSports: [
+      [/\btrading\s+cards?\b/gi, 'sports cards'], [/\bfirst[-\s]edition\s+cards?\b/gi, 'rookie cards'],
+      [/\bdecks?\b/gi, 'teams'], [/\bformats?\b/gi, 'leagues'],
+    ],
+  }
+  const applyMap = (text, pairs) => pairs.reduce((s, [re, rep]) => String(s || '').replace(re, rep), text || '')
+
+  r.post('/learn/articles/:id/draft-variant', requireEditor, async (req, res) => {
+    try {
+      const id = vInt(req.params.id, 1, 999999999)
+      const targetSiteId = vInt(req.body.targetSiteId, 1, 999999)
+      const [[base]] = await content().query(
+        'SELECT id, title, body, updated_at FROM learn_articles WHERE id = ? AND deleted_at IS NULL', [id])
+      if (!base) return res.status(404).json({ error: 'Article not found' })
+      // Direction by target: TCG sites (e.g. CardVaultIndex=5) get a TCG draft;
+      // sports sites (e.g. CardSparky=1) get a sports draft.
+      const direction = targetSiteId === 5 ? 'toTCG' : targetSiteId === 1 ? 'toSports' : null
+      const pairs = direction ? TERM_MAPS[direction] : []
+      const banner = `<!-- AI-assisted draft variant (${direction || 'copy'}). Rules-based domain term adaptation — REVIEW and edit before publishing. Generated ${new Date().toISOString().slice(0, 10)}. -->\n\n`
+      const variantTitle = (applyMap(base.title, pairs) || base.title).slice(0, 300)
+      const variantBody = (banner + applyMap(base.body, pairs)).slice(0, 200000)
+      // Store as a DRAFT variant (is_published forced to 0 — never auto-publish).
+      await content().query(
+        `INSERT INTO learn_article_sites (article_id, site_id, is_published, variant_title, variant_body, variant_updated_at)
+         VALUES (?,?,0,?,?, NOW())
+         ON DUPLICATE KEY UPDATE is_published = 0, variant_title = VALUES(variant_title),
+           variant_body = VALUES(variant_body), variant_updated_at = NOW()`,
+        [id, targetSiteId, variantTitle, variantBody]
+      )
+      await content().query(
+        'UPDATE learn_article_sites SET base_synced_at = (SELECT updated_at FROM learn_articles WHERE id = ?) WHERE article_id = ? AND site_id = ?',
+        [id, id, targetSiteId]
+      )
+      res.json({ ok: true, targetSiteId, direction, draft: { variant_title: variantTitle, variant_body: variantBody }, base: { title: base.title, body: base.body } })
+    } catch (err) { sendError(res, err) }
+  })
+
   // ── Learning paths ("classes") — ordered sequences of articles (#2644) ───────
   r.get('/learn/paths', requireAuth, async (req, res) => {
     try {
