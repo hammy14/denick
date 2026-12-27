@@ -77,8 +77,8 @@ export function ArticleBody({ body, widgets = {}, tools = {} }) {
         // Unknown/unavailable widget for this site — show a safe, visible placeholder
         // instead of silently dropping it (and so lint/authoring can catch it).
         return (
-          <div key={i} className="learnhub-widget-missing" style={{ border: '1px dashed #c0392b', borderRadius: 8, padding: '0.6rem 0.8rem', color: '#c0392b', fontSize: '0.85rem', margin: '0.75rem 0' }}>
-            ⚠️ Interactive tool “{seg.key}” isn’t available here.
+          <div key={i} role="note" aria-label={`Interactive tool ${seg.key} is not available here`} className="learnhub-widget-missing" style={{ border: '1px dashed #c0392b', borderRadius: 8, padding: '0.6rem 0.8rem', color: '#c0392b', fontSize: '0.85rem', margin: '0.75rem 0' }}>
+            <span aria-hidden="true">⚠️ </span>Interactive tool “{seg.key}” isn’t available here.
           </div>
         )
       })}

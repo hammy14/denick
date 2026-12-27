@@ -4,6 +4,9 @@
 // *italic*, `code`, [links](url), ![image](alt/url), - and 1. lists, --- rules.
 import React from 'react'
 
+// Visually-hidden but screen-reader-available (a11y, #2661).
+export const SR_ONLY = { position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap', border: 0 }
+
 // Inline formatting within a single line → array of React nodes.
 function renderInline(text, keyBase) {
   const nodes = []
@@ -12,7 +15,14 @@ function renderInline(text, keyBase) {
   // Order matters: images before links (both use the `](` shape).
   const patterns = [
     { re: /!\[([^\]]*)\]\(([^)\s]+)\)/, make: (m, k) => <img key={k} src={m[2]} alt={m[1]} loading="lazy" style={{ maxWidth: '100%', borderRadius: 8 }} /> },
-    { re: /\[([^\]]+)\]\(([^)\s]+)\)/, make: (m, k) => <a key={k} href={m[2]} target={/^https?:/.test(m[2]) ? '_blank' : undefined} rel={/^https?:/.test(m[2]) ? 'noreferrer' : undefined}>{m[1]}</a> },
+    { re: /\[([^\]]+)\]\(([^)\s]+)\)/, make: (m, k) => {
+      const ext = /^https?:/.test(m[2])
+      // External links open in a new tab; announce that to screen readers and
+      // use rel=noopener noreferrer (security + reverse-tabnabbing).
+      return ext
+        ? <a key={k} href={m[2]} target="_blank" rel="noopener noreferrer">{m[1]}<span style={SR_ONLY}> (opens in a new tab)</span></a>
+        : <a key={k} href={m[2]}>{m[1]}</a>
+    } },
     { re: /\*\*([^*]+)\*\*/, make: (m, k) => <strong key={k}>{m[1]}</strong> },
     { re: /\*([^*]+)\*/, make: (m, k) => <em key={k}>{m[1]}</em> },
     { re: /`([^`]+)`/, make: (m, k) => <code key={k}>{m[1]}</code> },

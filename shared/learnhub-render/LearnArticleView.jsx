@@ -16,7 +16,7 @@ export default function LearnArticleView({ article, widgets = {}, tools = {}, to
     <article className="learnhub-article" style={{ maxWidth: t.maxWidth, margin: '0 auto' }}>
       <header style={{ marginBottom: '1rem' }}>
         {article.level && (
-          <span className="learnhub-level" style={{ display: 'inline-block', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', background: t.levelBg, color: t.levelFg, padding: '0.15rem 0.5rem', borderRadius: 999, marginBottom: '0.5rem' }}>{article.level}</span>
+          <span className="learnhub-level" aria-label={`Level: ${article.level}`} style={{ display: 'inline-block', fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', background: t.levelBg, color: t.levelFg, padding: '0.15rem 0.5rem', borderRadius: 999, marginBottom: '0.5rem' }}>{article.level}</span>
         )}
         <h1 style={{ color: t.accent, margin: '0.25rem 0' }}>{article.title}</h1>
         {article.excerpt && <p className="learnhub-excerpt" style={{ color: '#5b6472', fontSize: '1.05rem' }}>{article.excerpt}</p>}
