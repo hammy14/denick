@@ -9,3 +9,4 @@ export { fetchLearnHub, fetchLearnArticle, fetchLearnPath } from './learnData.js
 export { createProgressClient } from './progressClient.js'
 export { KnowledgeCheck, computePathLocking } from './KnowledgeCheck.jsx'
 export { DEFAULT_BADGES, computeStats, computeBadges, ProgressSummary, BadgeShelf, Certificate } from './gamification.jsx'
+export { recommendNext, RecommendedNext } from './recommend.jsx'
