@@ -712,6 +712,54 @@ export default function learnHubRoutes(pools) {
     } catch (err) { sendError(res, err) }
   })
 
+  // GET /learn/health — content-health dashboard aggregation (#2660): counts by
+  // status/level, per-site publish state, variant drift, stale + orphan articles,
+  // basic lint (missing excerpt/SEO), and completion leaders/laggards from the
+  // central progress store. One read-only snapshot to keep the hub healthy.
+  r.get('/learn/health', requireAuth, async (req, res) => {
+    try {
+      const [statusCounts] = await content().query(
+        `SELECT status, COUNT(*) n FROM learn_articles WHERE deleted_at IS NULL GROUP BY status`)
+      const [levelCounts] = await content().query(
+        `SELECT level, COUNT(*) n FROM learn_articles WHERE deleted_at IS NULL GROUP BY level`)
+      const [siteCounts] = await content().query(
+        `SELECT las.site_id,
+                SUM(las.is_published = 1) AS published,
+                COUNT(*) AS total,
+                SUM(las.variant_body IS NOT NULL OR las.variant_title IS NOT NULL) AS variants
+           FROM learn_article_sites las
+           JOIN learn_articles a ON a.id = las.article_id AND a.deleted_at IS NULL
+          GROUP BY las.site_id ORDER BY las.site_id`)
+      const [[drift]] = await content().query(
+        `SELECT COUNT(*) n FROM learn_article_sites las JOIN learn_articles a ON a.id = las.article_id
+          WHERE a.deleted_at IS NULL AND (las.variant_body IS NOT NULL OR las.variant_title IS NOT NULL)
+            AND (las.base_synced_at IS NULL OR a.updated_at > las.base_synced_at)`)
+      const [stale] = await content().query(
+        `SELECT id, slug, title, updated_at FROM learn_articles
+          WHERE deleted_at IS NULL AND status = 'published' AND updated_at < (NOW() - INTERVAL 6 MONTH)
+          ORDER BY updated_at LIMIT 50`)
+      const [orphan] = await content().query(
+        `SELECT a.id, a.slug, a.title FROM learn_articles a
+          WHERE a.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM learn_path_items pi WHERE pi.article_id = a.id)
+          ORDER BY a.title LIMIT 100`)
+      const [needsMeta] = await content().query(
+        `SELECT id, slug, title FROM learn_articles
+          WHERE deleted_at IS NULL AND status = 'published'
+            AND (excerpt IS NULL OR excerpt = '' OR seo_description IS NULL OR seo_description = '')
+          ORDER BY title LIMIT 100`)
+      // Completion leaders/laggards from the central progress store (per site + key).
+      let completion = { top: [], bottom: [] }
+      try {
+        const [rows] = await authPool().query(
+          `SELECT site_id, section_key, COUNT(*) AS completions
+             FROM learn_progress GROUP BY site_id, section_key ORDER BY completions DESC`)
+        completion = { top: rows.slice(0, 10), bottom: rows.length > 10 ? rows.slice(-10).reverse() : [] }
+      } catch { /* progress store optional */ }
+      res.json({ statusCounts, levelCounts, siteCounts, drift: drift.n, stale, orphan, needsMeta, completion })
+    } catch (err) { sendError(res, err) }
+  })
+
   // Acknowledge a variant as reconciled with the current base (stops flagging it)
   // without changing the variant content — for when the base edit didn't affect it.
   r.post('/learn/articles/:id/sites/:siteId/reconcile', requireEditor, async (req, res) => {

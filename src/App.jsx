@@ -25,6 +25,7 @@ import NewsManager from './pages/content/NewsManager'
 import CardSparkyMetrics from './pages/CardSparkyMetrics'
 import CoachEricMetrics from './pages/CoachEricMetrics'
 import LearnHub from './pages/content/LearnHub'
+import LearnHealth from './pages/content/LearnHealth'
 import SeoResearch from './pages/seo/SeoResearch'
 import SeoAuditChecklist from './pages/seo/SeoAuditChecklist'
 import AnalyticsDashboard from './pages/analytics/AnalyticsDashboard'
@@ -114,6 +115,7 @@ function AppContent() {
         <Route path="/content/affiliates" element={<AffiliateManager />} />
         <Route path="/content/articles" element={<ArticleManager />} />
         <Route path="/content/learn" element={<LearnHub />} />
+        <Route path="/content/learn-health" element={<LearnHealth />} />
         <Route path="/cardsparky/metrics" element={<CardSparkyMetrics />} />
         <Route path="/coacheric/metrics" element={<CoachEricMetrics />} />
         {/* Social */}
