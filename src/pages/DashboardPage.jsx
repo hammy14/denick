@@ -7,6 +7,8 @@ import { siteUrl } from '../utils/siteApi'
 import { formatRelative } from '../utils/formatDate'
 import { HealthScoreWidget, VelocityChartWidget, TaskDistributionWidget, BurndownChartWidget } from '../components/AnalyticsWidgets'
 import QuickTaskModal from '../components/QuickTaskModal'
+import ActivityConcurrency from '../components/ActivityConcurrency'
+import { Skeleton, EmptyState } from '../components/ui'
 import { SiteSwitcherIcon } from '../components/SiteIcon'
 import KanbanView from '../components/KanbanView'
 import { TaskAssignmentView, OverdueTaskAlerts } from '../components/TaskManagementWidgets'
@@ -234,7 +236,15 @@ export default function DashboardPage() {
     load()
   }, [activeSite?.id])
 
-  if (loading) return <div style={{ padding: '2rem', color: 'var(--text-muted)' }}>Loading dashboard...</div>
+  if (loading) return (
+    <div className="ui-surface" style={{ padding: '2rem' }}>
+      <div style={{ display: 'flex', gap: 14, marginBottom: 18 }}>
+        {[0, 1, 2, 3].map(i => <Skeleton key={i} height={72} style={{ flex: 1 }} />)}
+      </div>
+      <Skeleton height={16} width="28%" style={{ marginBottom: 12 }} />
+      <Skeleton height={220} />
+    </div>
+  )
   if (!data) return <div style={{ padding: '2rem', color: 'var(--text-muted)' }}>Could not load dashboard data.</div>
 
   // PHASE 1 TASK 1: Filter projects by status
@@ -487,6 +497,8 @@ export default function DashboardPage() {
       )}
 
       {/* KPI Cards */}
+      <ActivityConcurrency />
+
       <div className="kpi-grid" style={{ marginBottom: 'var(--sp-6)' }}>
         <div className="kpi-card">
           <div className="kpi-accent" style={{ background: 'var(--blue)' }} />
@@ -802,7 +814,7 @@ export default function DashboardPage() {
         <div className="opp-section">
           <div className="opp-header"><h3>🔔 Recent Activity</h3></div>
           {data.recentActivity.length === 0 ? (
-            <p style={{ padding: 'var(--sp-3)', color: 'var(--text-muted)', fontSize: '0.85rem' }}>No recent activity.</p>
+            <div className="ui-surface"><EmptyState icon="🔔" title="No recent activity">Activity across the portal will show up here as you work.</EmptyState></div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {data.recentActivity.map(n => (

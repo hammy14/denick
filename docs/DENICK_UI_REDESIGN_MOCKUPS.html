@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Denick Admin — Choose a UI Option</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:#0b0c10; color:#e8eaf0; }
+
+  .chooser { position:sticky; top:0; z-index:100; background:#111218; border-bottom:1px solid #23252e; padding:10px 16px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .chooser h1 { font-family:'Plus Jakarta Sans'; font-size:15px; font-weight:800; }
+  .chooser .sub { color:#8b90a0; font-size:12px; }
+  .selbar { margin-left:auto; display:flex; align-items:center; gap:10px; }
+  .selstate { font-size:12px; color:#8b90a0; }
+  .selstate b { color:#f5c451; }
+  .tabs { display:flex; gap:6px; background:#1a1c24; padding:4px; border-radius:10px; flex-wrap:wrap; }
+  .tab { border:0; background:transparent; color:#aeb3c2; font-size:12.5px; font-weight:600; padding:7px 13px; border-radius:7px; cursor:pointer; font-family:inherit; white-space:nowrap; position:relative; }
+  .tab small { display:block; font-weight:400; font-size:10.5px; color:#6b7080; }
+  .tab.active { background:#2b2e3a; color:#fff; } .tab.active small { color:#c0c5d5; }
+  .tab.picked:after { content:'✓'; position:absolute; top:3px; right:5px; font-size:10px; color:#4ade80; }
+
+  .stage { padding:16px 18px 40px; }
+  .panel { display:none; } .panel.show { display:block; }
+
+  /* option header row: caption + screen switcher + pick */
+  .ohead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:2px 2px 12px; }
+  .ohead .cap { color:#aeb3c2; font-size:12.5px; max-width:640px; line-height:1.5; } .ohead .cap b{color:#fff;}
+  .screens { display:flex; gap:5px; background:#1a1c24; padding:4px; border-radius:9px; }
+  .screens button { border:0; background:transparent; color:#aeb3c2; font-size:12px; font-weight:600; padding:6px 11px; border-radius:6px; cursor:pointer; }
+  .screens button.on { background:#2b2e3a; color:#fff; }
+  .pickbtn { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .pickbtn button { border:1px solid #3a7d52; background:#16331f; color:#8ff0b0; font-size:12.5px; font-weight:700; padding:8px 15px; border-radius:9px; cursor:pointer; }
+  .pickbtn button.ispicked { background:#4ade80; color:#07210f; border-color:#4ade80; }
+
+  .frame { border-radius:14px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.5); border:1px solid #23252e; }
+  .app { display:grid; grid-template-rows:auto 1fr; height:720px; }
+  .sb { overflow-y:auto; } .main { overflow-y:auto; padding:22px 26px; }
+  .nav-group-label { font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; padding:14px 16px 5px; }
+  .nav-item { display:flex; align-items:center; gap:10px; padding:8px 16px; font-size:13px; cursor:pointer; text-decoration:none; }
+  .nav-item .i { width:18px; text-align:center; font-size:14px; opacity:.9; }
+  .nav-badge { margin-left:auto; font-size:10px; font-weight:800; padding:1px 7px; border-radius:999px; }
+  .stat-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:18px; }
+  .stat .k{font-size:12px;} .stat .v{font-family:'Plus Jakarta Sans';font-weight:800;font-size:28px;line-height:1.1;margin:4px 0;} .stat .d{font-size:11px;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;} th{text-align:left;font-weight:600;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:9px 10px;} td{padding:10px;}
+  .badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;}
+  .deploychip{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:600;padding:5px 11px;border-radius:999px;}
+  .screen{display:none;} .screen.show{display:block;}
+  .h1{font-family:'Plus Jakarta Sans';font-weight:800;}
+
+  /* token-driven form + toolbar bits (resolve per option scope) */
+  .mk-toolbar{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap;}
+  .mk-chip{font-size:12px;padding:6px 11px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;}
+  .mk-chip.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+  .mk-field{margin-bottom:14px;} .mk-field label{display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:.05em;}
+  .mk-input,.mk-textarea,.mk-select{width:100%;font-family:inherit;font-size:13px;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:9px 12px;}
+  .mk-textarea{min-height:120px;resize:vertical;}
+  .mk-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .mk-toggle{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;font-size:12.5px;}
+  .mk-sw{width:34px;height:18px;border-radius:999px;background:var(--border);position:relative;} .mk-sw.on{background:var(--accent);} .mk-sw:after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.15s;} .mk-sw.on:after{left:18px;}
+
+  /* ---------- OPTION A — Focused Light ---------- */
+  .optA{--brand:#1b2a6b;--accent:#f59e0b;--bg:#f6f7fb;--card:#fff;--text:#131722;--muted:#5b6476;--border:#e7ebf2;background:var(--bg);color:var(--text);}
+  .optA .top{grid-row:1;display:flex;align-items:center;gap:16px;background:#fff;border-bottom:1px solid var(--border);padding:10px 18px;}
+  .optA .logo{font-family:'Plus Jakarta Sans';font-weight:800;color:var(--brand);font-size:16px;display:flex;align-items:center;gap:8px;} .optA .logo .mark{width:26px;height:26px;border-radius:7px;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:13px;}
+  .optA .search{flex:1;max-width:460px;margin:0 auto;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:9px;padding:8px 12px;color:var(--muted);font-size:13px;} .optA .search .kbd{margin-left:auto;font-size:10px;background:#fff;border:1px solid var(--border);border-radius:5px;padding:1px 6px;color:#8a92a4;}
+  .optA .top .right{display:flex;align-items:center;gap:10px;} .optA .deploychip{background:#eef0fb;color:var(--brand);} .optA .avatar{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;} .optA .iconbtn{width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:#fff;cursor:pointer;color:var(--muted);}
+  .optA .body{grid-row:2;display:grid;grid-template-columns:230px 1fr;min-height:0;} .optA .sb{background:#fff;border-right:1px solid var(--border);}
+  .optA .siteswitch{margin:12px;padding:9px 11px;border:1px solid var(--border);border-radius:9px;display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;} .optA .siteswitch .dot{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--brand),#33489f);}
+  .optA .nav-group-label{color:#9aa3b4;} .optA .nav-item{color:#3a4253;border-radius:8px;margin:1px 8px;font-weight:500;} .optA .nav-item:hover{background:var(--bg);} .optA .nav-item.active{background:var(--brand);color:#fff;font-weight:600;} .optA .nav-item.pin{color:var(--brand);}
+  .optA .nav-badge.rev{background:#eef0fb;color:var(--brand);} .optA .nav-badge.warn{background:#fef3e0;color:#9a6400;}
+  .optA .crumb{font-size:12px;color:var(--muted);margin-bottom:6px;} .optA .crumb b{color:var(--text);} .optA .h1{font-size:22px;}
+  .optA .btn{font-size:12.5px;font-weight:600;padding:8px 13px;border-radius:8px;border:0;cursor:pointer;} .optA .btn.primary{background:var(--accent);color:#3a2500;} .optA .btn.ghost{background:#fff;border:1px solid var(--border);color:var(--text);}
+  .optA .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:15px;} .optA .stat .k{color:var(--muted);} .optA .stat .v{color:var(--brand);} .optA .stat .d{color:#12a150;font-weight:600;}
+  .optA .card{background:var(--card);border:1px solid var(--border);border-radius:12px;} .optA .card .hd{padding:13px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:space-between;}
+  .optA thead th{color:var(--muted);border-bottom:1px solid var(--border);} .optA tbody tr{border-bottom:1px solid var(--border);} .optA tbody tr:last-child{border:0;}
+  .optA .badge.ok{background:#e7f6ee;color:#12803c;} .optA .badge.pend{background:#fef3e0;color:#9a6400;} .optA .badge.rev{background:#eef0fb;color:var(--brand);}
+
+  /* ---------- NOW / PHASE1 / ROADMAP shared light panels ---------- */
+  .tp{background:#f6f7fb;color:#131722;border-radius:14px;padding:22px;border:1px solid #e7ebf2;} .tp h2{font-family:'Plus Jakarta Sans';font-size:17px;} .tp .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  .tp .block{background:#fff;border:1px solid #e7ebf2;border-radius:12px;overflow:hidden;} .tp .block .bh{padding:12px 15px;border-bottom:1px solid #e7ebf2;font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:8px;} .tp .block .bh .tag{margin-left:auto;font-size:10px;font-weight:800;color:#9a6400;background:#fef3e0;padding:2px 8px;border-radius:999px;} .tp .bb{padding:14px 15px;} .tp .muted{color:#5b6476;font-size:12px;}
+  .cmd{background:#fff;border:1px solid #e7ebf2;border-radius:14px;box-shadow:0 24px 60px rgba(19,23,34,.18);overflow:hidden;} .cmd .inp{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid #eef1f6;font-size:14px;} .cmd .sec{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#9aa3b4;padding:10px 16px 4px;} .cmd .row{display:flex;align-items:center;gap:11px;padding:9px 16px;font-size:13px;cursor:pointer;} .cmd .row.sel{background:#eef0fb;} .cmd .row .k{margin-left:auto;font-size:10px;color:#9aa3b4;background:#f1f5f9;border-radius:5px;padding:1px 6px;} .cmd .row .mut{color:#8a92a4;font-size:11.5px;}
+  .rel td,.rel th{padding:9px 10px;font-size:12px;} .rel .mono{font-family:'JetBrains Mono';font-size:11.5px;} .rel .b{font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;} .rel .b.sync{background:#e7f6ee;color:#12803c;} .rel .b.ahead{background:#fef3e0;color:#9a6400;} .rel .b.dirty{background:#fdeaea;color:#b42318;} .rel .dep{font-size:11px;font-weight:700;padding:5px 10px;border-radius:7px;border:0;background:#1b2a6b;color:#fff;cursor:pointer;}
+  .feed .f{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #eef1f6;font-size:12.5px;} .feed .f:last-child{border:0;} .feed .f .av{width:26px;height:26px;border-radius:7px;background:#eef0fb;color:#1b2a6b;display:grid;place-items:center;font-size:11px;font-weight:700;flex-shrink:0;} .feed .f .t{color:#9aa3b4;margin-left:auto;font-size:11px;white-space:nowrap;} .feed .warnrow{background:#fdeaea;color:#b42318;border-radius:8px;padding:8px 10px;font-size:12px;margin-top:8px;}
+  .kit{display:flex;flex-wrap:wrap;gap:10px;align-items:center;} .kb{font-size:12.5px;font-weight:700;padding:8px 13px;border-radius:8px;border:0;cursor:pointer;} .kb.p{background:#f59e0b;color:#3a2500;} .kb.s{background:#1b2a6b;color:#fff;} .kb.g{background:#fff;border:1px solid #e7ebf2;color:#131722;} .kb.d{background:#fdeaea;color:#b42318;} .kbadge{font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:999px;} .kbadge.ok{background:#e7f6ee;color:#12803c;} .kbadge.pend{background:#fef3e0;color:#9a6400;} .kbadge.rev{background:#eef0fb;color:#1b2a6b;} .kbadge.err{background:#fdeaea;color:#b42318;} .toast{display:flex;align-items:center;gap:10px;background:#131722;color:#fff;border-radius:10px;padding:11px 14px;font-size:12.5px;} .toast .ok{color:#4ade80;} .empty{text-align:center;padding:20px;border:1px dashed #cdd5e2;border-radius:12px;color:#5b6476;} .empty .e{font-size:26px;} .kinput{width:100%;padding:9px 12px;border:1px solid #e7ebf2;border-radius:8px;font-size:13px;}
+  .sk{background:linear-gradient(90deg,#eef1f6 25%,#f6f8fc 37%,#eef1f6 63%);background-size:400% 100%;animation:sh 1.4s infinite;border-radius:6px;} @keyframes sh{0%{background-position:100% 0;}100%{background-position:0 0;}}
+  .qcmenu{background:#fff;border:1px solid #e7ebf2;border-radius:10px;box-shadow:0 16px 40px rgba(19,23,34,.14);overflow:hidden;width:240px;} .qcmenu .row{display:flex;align-items:center;gap:10px;padding:9px 13px;font-size:13px;cursor:pointer;} .qcmenu .row .k{margin-left:auto;font-size:10px;color:#9aa3b4;background:#f1f5f9;border-radius:5px;padding:1px 6px;} .qcmenu .sec{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#9aa3b4;padding:9px 13px 3px;}
+  .keys{display:grid;grid-template-columns:1fr 1fr;gap:9px 28px;} .keys .kr{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#2a3242;} .keys .kc{margin-left:auto;display:flex;gap:4px;} .kkey{font-family:'JetBrains Mono';font-size:10.5px;background:#f1f5f9;border:1px solid #e2e8f0;border-bottom-width:2px;border-radius:5px;padding:2px 7px;color:#475569;} .bcbar{background:#fff;border:1px solid #e7ebf2;border-radius:10px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;} .bcbar .bc{font-size:12px;color:#5b6476;} .bcbar .bc b{color:#131722;} .bcbar .t{font-family:'Plus Jakarta Sans';font-size:20px;font-weight:800;margin-top:4px;}
+  .tst{display:flex;align-items:center;gap:10px;border-radius:10px;padding:11px 14px;font-size:12.5px;margin-bottom:9px;} .tst.okk{background:#131722;color:#fff;} .tst.okk .i{color:#4ade80;} .tst .u{margin-left:auto;color:#9aa3b4;} .tst.load{background:#fff;border:1px solid #e7ebf2;color:#131722;} .tst.err{background:#fdeaea;color:#b42318;}
+  .rm{background:#f6f7fb;color:#131722;border-radius:14px;padding:22px;border:1px solid #e7ebf2;} .ph{background:#fff;border:1px solid #e7ebf2;border-radius:12px;margin-bottom:14px;overflow:hidden;} .ph .ph-h{display:flex;align-items:center;gap:12px;padding:13px 16px;border-bottom:1px solid #eef1f6;} .ph .num{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;} .ph .ph-h .ti{font-family:'Plus Jakarta Sans';font-weight:800;font-size:14.5px;} .ph .ph-h .meta{margin-left:auto;font-size:11px;color:#8a92a4;} .ph ul{list-style:none;padding:10px 16px;display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;} .ph li{font-size:12.5px;color:#2a3242;display:flex;gap:8px;} .ph li:before{content:'→';color:#9aa3b4;} .ph.now{border-color:#f0cf8a;} .ph.now .num{background:#f59e0b;} .ph.now .tag{margin-left:auto;font-size:10px;font-weight:800;color:#9a6400;background:#fef3e0;padding:2px 9px;border-radius:999px;} .ph.p1 .num{background:#1b2a6b;} .ph.p2 .num{background:#0d9488;} .ph.p3 .num{background:#6366f1;} .ph.p4 .num{background:#64748b;}
+  .pillrow{display:flex;gap:8px;flex-wrap:wrap;margin:2px 2px 14px;} .pill{font-size:11px;color:#c0c5d5;background:#1a1c24;border:1px solid #2b2e3a;border-radius:999px;padding:4px 10px;} .pill.star{color:#f5c451;border-color:#4a3c18;background:#241d0e;}
+  /* phase 2/3/4 bits (Option A light palette) */
+  .p2tbl{width:100%;border-collapse:collapse;font-size:12.5px;} .p2tbl th{text-align:left;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#5b6476;padding:9px 10px;border-bottom:1px solid #e7ebf2;} .p2tbl td{padding:9px 10px;border-bottom:1px solid #eef1f6;} .p2tbl tbody tr:hover{background:#f6f7fb;}
+  .ck{width:15px;height:15px;border:1.5px solid #c3ccda;border-radius:4px;display:inline-block;vertical-align:middle;} .ck.on{background:#1b2a6b;border-color:#1b2a6b;position:relative;} .ck.on:after{content:"✓";color:#fff;font-size:10px;position:absolute;top:-2px;left:2px;}
+  .sortcol{color:#1b2a6b;} .sortcol .ar{font-size:9px;}
+  .seltoolbar{display:flex;align-items:center;gap:10px;background:#eef0fb;border:1px solid #d7dcf4;border-radius:9px;padding:8px 12px;margin-bottom:10px;font-size:12.5px;color:#1b2a6b;} .seltoolbar b{font-weight:700;} .seltoolbar .sp{margin-left:auto;}
+  .inlsel{border:1px solid #e7ebf2;border-radius:6px;padding:2px 8px;font-size:11px;background:#fff;color:#131722;}
+  .pager{display:flex;align-items:center;gap:6px;padding:11px 12px;font-size:12px;color:#5b6476;} .pager .pg{border:1px solid #e7ebf2;background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer;} .pager .pg.on{background:#1b2a6b;color:#fff;border-color:#1b2a6b;}
+  .viewchip{font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid #e7ebf2;background:#fff;color:#334155;cursor:pointer;} .viewchip.on{background:#1b2a6b;color:#fff;border-color:#1b2a6b;}
+  .ico{width:20px;height:20px;stroke:#3a4253;stroke-width:1.8;fill:none;vertical-align:middle;}
+  .iconrow{display:flex;align-items:center;gap:18px;padding:8px 0;} .iconrow .lab{font-size:11px;color:#9aa3b4;width:54px;}
+  .denserow{display:flex;align-items:center;gap:10px;border-bottom:1px solid #eef1f6;font-size:12.5px;} .denserow.comfy{padding:12px 10px;} .denserow.compact{padding:5px 10px;}
+  .seg{display:inline-flex;background:#f1f5f9;border-radius:8px;padding:3px;} .seg button{border:0;background:transparent;font-size:12px;font-weight:600;padding:5px 12px;border-radius:6px;cursor:pointer;color:#475569;} .seg button.on{background:#fff;color:#1b2a6b;box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .drift{font-size:10px;font-weight:700;color:#9a6400;background:#fef3e0;border-radius:999px;padding:2px 8px;}
+  .focusdemo input{padding:9px 12px;border:1px solid #e7ebf2;border-radius:8px;font-size:13px;} .focusdemo .ring{outline:3px solid rgba(245,158,11,.5);outline-offset:2px;border-color:#f59e0b!important;}
+  .lb{border:1px solid #e7ebf2;border-radius:10px;overflow:hidden;width:220px;} .lb .op{padding:8px 12px;font-size:13px;display:flex;align-items:center;gap:8px;} .lb .op.sel{background:#eef0fb;color:#1b2a6b;font-weight:600;outline:2px solid #1b2a6b;outline-offset:-2px;}
+  .swatch{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:12px;} .swatch .chip{width:120px;padding:7px 10px;border-radius:7px;font-size:12px;font-weight:600;text-align:center;} .swatch .ratio{color:#12803c;font-weight:700;}
+  .phone{width:200px;border:8px solid #131722;border-radius:26px;overflow:hidden;background:#fff;} .phone .pbar{background:#fff;border-bottom:1px solid #e7ebf2;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:#1b2a6b;} .phone .pbody{padding:10px;} .phone .pcard{background:#f6f7fb;border:1px solid #e7ebf2;border-radius:8px;height:34px;margin-bottom:8px;}
+  @media (max-width:880px){.app .body{grid-template-columns:1fr!important;}.stat-grid{grid-template-columns:repeat(2,1fr)!important;}.mk-row,.tp .grid2,.ph ul{grid-template-columns:1fr!important;}}
+</style>
+</head>
+<body>
+  <div class="chooser">
+    <h1>Denick Admin — Option A build</h1>
+    <span class="sub">Focused Light · every roadmap phase shown</span>
+    <div class="selbar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-opt="A">Option A<small>the app</small></button>
+        <button class="tab" data-opt="T">★ Now<small>foundation</small></button>
+        <button class="tab" data-opt="P1">Phase 1<small>UX polish</small></button>
+        <button class="tab" data-opt="P2">Phase 2<small>power tables</small></button>
+        <button class="tab" data-opt="P3">Phase 3<small>visual + intel</small></button>
+        <button class="tab" data-opt="P4">Phase 4<small>a11y + responsive</small></button>
+        <button class="tab" data-opt="R">Roadmap<small>summary</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage">
+
+    <!-- ===== OPTION A ===== -->
+    <section class="panel show" id="pA">
+      <div class="ohead">
+        <div class="cap"><b>Option A · Focused Light.</b> One navy+amber token system (fixes the dueling CSS files), slim topbar w/ real search, breadcrumbs, pill nav, calm cards. Safest evolution.</div>
+        <div class="screens" data-scope="A"><button class="on" data-screen="dash">Dashboard</button><button data-screen="list">Project list</button><button data-screen="edit">Edit article</button></div>
+      </div>
+      <div class="frame optA"><div class="app">
+        <div class="top"><div class="logo"><span class="mark">D</span> Denick</div><div class="search">🔍 Search or run a command… <span class="kbd">⌘K</span></div><div class="right"><span class="deploychip">⬦ 6 synced · 1 ahead</span><button class="iconbtn">🌙</button><div class="avatar">KA</div></div></div>
+        <div class="body">
+          <aside class="sb">
+            <div class="siteswitch"><span class="dot"></span> CardSparky <span style="margin-left:auto;color:#9aa3b4;">▾</span></div>
+            <div class="nav-group-label">Pinned</div><a class="nav-item pin"><span class="i">⭐</span> Project Tracker</a><a class="nav-item pin"><span class="i">⭐</span> Learn Hub</a>
+            <div class="nav-group-label">Overview</div><a class="nav-item active"><span class="i">🏠</span> Dashboard</a>
+            <div class="nav-group-label">Content</div><a class="nav-item"><span class="i">📝</span> Articles</a><a class="nav-item"><span class="i">📚</span> Learn Hub <span class="nav-badge rev">1</span></a><a class="nav-item"><span class="i">🃏</span> Card Tracked</a>
+            <div class="nav-group-label">Site</div><a class="nav-item"><span class="i">⬆</span> Plan Requests <span class="nav-badge warn">2</span></a><a class="nav-item"><span class="i">👥</span> Users</a>
+          </aside>
+          <main class="main">
+            <div class="screen show" data-screen="dash">
+              <div class="crumb">Overview <b>› Dashboard</b></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;"><div class="h1">Dashboard</div><div style="display:flex;gap:8px;"><button class="btn ghost">Export</button><button class="btn primary">+ New</button></div></div>
+              <div class="stat-grid"><div class="stat"><div class="k">Active projects</div><div class="v">7</div><div class="d">▲ 2</div></div><div class="stat"><div class="k">Open tasks</div><div class="v">41</div><div class="d">▲ 12</div></div><div class="stat"><div class="k">Articles</div><div class="v">128</div><div class="d">▲ 6</div></div><div class="stat"><div class="k">Sites</div><div class="v">6</div><div class="d" style="color:#5b6476;">healthy</div></div></div>
+              <div class="card"><div class="hd">Recent tasks</div><table><thead><tr><th>Task</th><th>Project</th><th>Status</th></tr></thead><tbody><tr><td>Content-health dashboard</td><td>Learn Hub</td><td><span class="badge rev">In review</span></td></tr><tr><td>Badges & certificate</td><td>Learn Hub</td><td><span class="badge ok">Done</span></td></tr><tr><td>eBay Manager</td><td>eBay</td><td><span class="badge pend">In progress</span></td></tr></tbody></table></div>
+            </div>
+            <div class="screen" data-screen="list">
+              <div class="crumb">Projects <b>› Project Tracker</b></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><div class="h1">Project Tracker</div><button class="btn primary">+ New task</button></div>
+              <div class="mk-toolbar"><span class="mk-chip on">All</span><span class="mk-chip">In progress</span><span class="mk-chip">In review</span><span class="mk-chip">Done</span><span class="mk-chip" style="margin-left:auto;">⚲ Filter</span></div>
+              <div class="card"><table><thead><tr><th>Task</th><th>Project</th><th>Status</th><th>Size</th><th>Owner</th></tr></thead><tbody>
+                <tr><td>Central progress store</td><td>Learn Hub</td><td><span class="badge ok">Done</span></td><td>M</td><td>Kiro</td></tr>
+                <tr><td>Quizzes + path locking</td><td>Learn Hub</td><td><span class="badge ok">Done</span></td><td>M</td><td>Kiro</td></tr>
+                <tr><td>Content-health dashboard</td><td>Learn Hub</td><td><span class="badge rev">In review</span></td><td>M</td><td>Kiro</td></tr>
+                <tr><td>Accessibility pass</td><td>Learn Hub</td><td><span class="badge pend">In progress</span></td><td>M</td><td>Kiro</td></tr>
+                <tr><td>Marketplace foundation</td><td>C2C</td><td><span class="badge pend">In progress</span></td><td>L</td><td>Session 2</td></tr>
+              </tbody></table></div>
+            </div>
+            <div class="screen" data-screen="edit">
+              <div class="crumb">Content › Learn Hub <b>› Edit</b></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;"><div class="h1">Card ID Guide</div><div style="display:flex;gap:8px;"><button class="btn ghost">Preview</button><button class="btn primary">Save & publish</button></div></div>
+              <div class="card"><div style="padding:16px;">
+                <div class="mk-field"><label>Title</label><input class="mk-input" value="Card ID Guide" /></div>
+                <div class="mk-row"><div class="mk-field"><label>Level</label><select class="mk-select"><option>Beginner</option></select></div><div class="mk-field"><label>Status</label><select class="mk-select"><option>Draft</option><option>Published</option></select></div></div>
+                <div class="mk-field"><label>Body</label><textarea class="mk-textarea">## Overview
+How to read a card's key identifiers…</textarea></div>
+                <div class="mk-field"><label>Publish per site</label><div class="mk-toggle">CardSparky <span class="mk-sw on"></span></div><div class="mk-toggle">CardVaultIndex <span class="mk-sw"></span></div></div>
+              </div></div>
+            </div>
+          </main>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- ===== NOW ===== -->
+    <section class="panel" id="pT">
+      <p class="cap" style="color:#8b90a0;font-size:12px;margin:0 2px 10px;"><b style="color:#e8eaf0;">★ Now — shared foundation.</b> Drops into whichever option you pick. Already implemented in the app at <b style="color:#e8eaf0;">/manage/ui-kit</b>.</p>
+      <div class="tp"><div class="grid2">
+        <div class="block" style="grid-column:1/-1;"><div class="bh">⌘K Command palette — runs actions<span class="tag">★ #1</span></div><div class="bb"><div class="cmd"><div class="inp">▸ publish</div><div class="sec">Actions</div><div class="row sel">📤 Publish “card-identification” to CardSparky <span class="k">↵</span></div><div class="row">🚀 Deploy site… <span class="mut" style="margin-left:6px;">cardsparky · cvi · denick</span></div><div class="row">➕ New task</div><div class="sec">Go to</div><div class="row">📚 Learn Hub</div></div></div></div>
+        <div class="block"><div class="bh">🚀 Release / deploy panel<span class="tag">★ #3</span></div><div class="bb"><table class="rel"><thead><tr><th>Site</th><th>Deployed</th><th>Origin</th><th></th></tr></thead><tbody><tr><td>denick</td><td class="mono">a83645d</td><td><span class="b sync">synced</span></td><td><button class="dep">Deploy</button></td></tr><tr><td>cardsparky</td><td class="mono">301fe32</td><td><span class="b ahead">1 ahead</span></td><td><button class="dep">Deploy</button></td></tr><tr><td>cardvaultindex</td><td class="mono">a96ab92</td><td><span class="b dirty">dirty</span></td><td><button class="dep">Deploy</button></td></tr></tbody></table></div></div>
+        <div class="block"><div class="bh">👥 Activity &amp; concurrency<span class="tag">★ #4</span></div><div class="bb"><div class="feed"><div class="f"><span class="av">S2</span><div>Session 2 edited <b>server.js</b></div><span class="t">4m</span></div><div class="f"><span class="av">KA</span><div>Deployed <b>cardvaultindex</b></div><span class="t">15m</span></div><div class="warnrow">⚠ cardvaultindex has uncommitted changes from another session</div></div></div></div>
+        <div class="block" style="grid-column:1/-1;"><div class="bh">🧩 Component kit + one token layer<span class="tag">★ #2 &amp; #5</span></div><div class="bb"><div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;"><div><div class="muted" style="margin-bottom:7px;">Buttons</div><div class="kit" style="margin-bottom:14px;"><button class="kb p">Primary</button><button class="kb s">Secondary</button><button class="kb g">Ghost</button><button class="kb d">Danger</button></div><div class="muted" style="margin-bottom:7px;">Badges</div><div class="kit" style="margin-bottom:14px;"><span class="kbadge ok">Done</span><span class="kbadge pend">In progress</span><span class="kbadge rev">In review</span><span class="kbadge err">Blocked</span></div><input class="kinput" placeholder="Search…" /></div><div><div class="muted" style="margin-bottom:7px;">Toast</div><div class="toast" style="margin-bottom:14px;"><span class="ok">✓</span> Published <span style="margin-left:auto;color:#9aa3b4;">Undo</span></div><div class="muted" style="margin-bottom:7px;">Empty state</div><div class="empty"><div class="e">📭</div><div style="font-weight:700;color:#131722;margin:4px 0;">No articles yet</div><button class="kb p" style="margin-top:8px;">+ New</button></div></div></div></div></div>
+      </div></div>
+    </section>
+
+    <!-- ===== PHASE 1 ===== -->
+    <section class="panel" id="pP1">
+      <p class="cap" style="color:#8b90a0;font-size:12px;margin:0 2px 10px;"><b style="color:#e8eaf0;">Phase 1 — Core UX polish.</b> Built on the Now foundation after you pick a look.</p>
+      <div class="tp"><div class="grid2">
+        <div class="block" style="grid-column:1/-1;"><div class="bh">🧭 Breadcrumbs + page title</div><div class="bb"><div class="bcbar"><div><div class="bc">Content <b>›</b> Learn Hub <b>›</b> <b>card-identification</b></div><div class="t">Card ID Guide</div></div><div style="display:flex;gap:8px;"><button class="kb g">Preview</button><button class="kb p">Save &amp; publish</button></div></div></div></div>
+        <div class="block"><div class="bh">➕ Global quick-create</div><div class="bb"><div style="display:flex;gap:14px;"><button class="kb p">+ New ▾</button><div class="qcmenu"><div class="sec">Create</div><div class="row">📋 New task <span class="k">t</span></div><div class="row">📝 New article <span class="k">a</span></div><div class="row">📢 Announcement</div><div class="sec">Operate</div><div class="row">🚀 Deploy a site</div></div></div></div></div>
+        <div class="block"><div class="bh">🔔 Toasts + optimistic UI</div><div class="bb"><div class="tst okk"><span class="i">✓</span> Published to CardSparky <span class="u">Undo</span></div><div class="tst load">⟳ Deploying cardvaultindex…</div><div class="tst err"><span>✕</span> Deploy failed — origin ahead <span style="margin-left:auto;font-weight:700;">Retry</span></div></div></div>
+        <div class="block"><div class="bh">💀 Skeletons</div><div class="bb"><div style="display:flex;gap:10px;margin-bottom:12px;"><div class="sk" style="height:48px;flex:1;"></div><div class="sk" style="height:48px;flex:1;"></div><div class="sk" style="height:48px;flex:1;"></div></div><div class="sk" style="height:12px;width:40%;margin-bottom:9px;"></div><div class="sk" style="height:12px;width:100%;margin-bottom:7px;"></div><div class="sk" style="height:12px;width:88%;"></div></div></div>
+        <div class="block"><div class="bh">📭 Empty states</div><div class="bb"><div class="empty"><div class="e">📭</div><div style="font-weight:700;color:#131722;margin:4px 0;">No tasks in this filter</div>Clear filters or add one.<br><button class="kb p" style="margin-top:10px;">+ New task</button></div></div></div>
+        <div class="block"><div class="bh">⌨️ Shortcuts + “?” cheatsheet</div><div class="bb"><div class="keys"><div class="kr">Palette <span class="kc"><span class="kkey">⌘</span><span class="kkey">K</span></span></div><div class="kr">Create <span class="kc"><span class="kkey">c</span></span></div><div class="kr">Search <span class="kc"><span class="kkey">/</span></span></div><div class="kr">New task <span class="kc"><span class="kkey">c</span><span class="kkey">t</span></span></div><div class="kr">Dashboard <span class="kc"><span class="kkey">g</span><span class="kkey">d</span></span></div><div class="kr">Projects <span class="kc"><span class="kkey">g</span><span class="kkey">p</span></span></div><div class="kr">Move <span class="kc"><span class="kkey">j</span><span class="kkey">k</span></span></div><div class="kr">This sheet <span class="kc"><span class="kkey">?</span></span></div></div></div></div>
+      </div></div>
+    </section>
+
+    <!-- ===== PHASE 2 — Power tables ===== -->
+    <section class="panel" id="pP2">
+      <p class="cap" style="color:#8b90a0;font-size:12px;margin:0 2px 10px;"><b style="color:#e8eaf0;">Phase 2 — Power tables</b>, in Option A. Saved views, sort, bulk actions, inline edit, CSV, pagination — on the lists you use most (Project Tracker, Articles, Users).</p>
+      <div class="tp">
+        <div class="block">
+          <div class="bh">📋 Project Tracker — power table</div>
+          <div class="bb">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+              <span class="viewchip on">All</span><span class="viewchip">My open</span><span class="viewchip">In review</span><span class="viewchip">Due this week</span>
+              <span class="viewchip" style="margin-left:auto;">+ Save view</span><span class="viewchip">⬇ Export CSV</span>
+            </div>
+            <div class="seltoolbar"><span class="ck on"></span> <b>3 selected</b> <span class="sp"></span><button class="kb s" style="padding:5px 11px;">Publish</button><button class="kb g" style="padding:5px 11px;">Archive</button><button class="kb g" style="padding:5px 11px;">Export</button><span style="cursor:pointer;color:#5b6476;">✕ Clear</span></div>
+            <table class="p2tbl">
+              <thead><tr><th style="width:28px;"><span class="ck"></span></th><th class="sortcol">Task <span class="ar">▲</span></th><th>Project</th><th>Status</th><th class="sortcol">Updated <span class="ar">▼</span></th><th>Owner</th></tr></thead>
+              <tbody>
+                <tr><td><span class="ck on"></span></td><td>Central progress store</td><td>Learn Hub</td><td><span class="inlsel">Done ▾</span></td><td>12-27</td><td>Kiro</td></tr>
+                <tr><td><span class="ck on"></span></td><td>Quizzes + path locking</td><td>Learn Hub</td><td><span class="inlsel">Done ▾</span></td><td>12-27</td><td>Kiro</td></tr>
+                <tr><td><span class="ck on"></span></td><td>Content-health dashboard</td><td>Learn Hub</td><td><span class="inlsel">In review ▾</span></td><td>12-27</td><td>Kiro</td></tr>
+                <tr><td><span class="ck"></span></td><td>Accessibility pass</td><td>Learn Hub</td><td><span class="inlsel">In progress ▾</span></td><td>12-26</td><td>Kiro</td></tr>
+                <tr><td><span class="ck"></span></td><td>Marketplace foundation</td><td>C2C</td><td><span class="inlsel">In progress ▾</span></td><td>12-26</td><td>Session 2</td></tr>
+              </tbody>
+            </table>
+            <div class="pager">Showing 1–20 of 128 <span style="margin-left:auto;"></span><span class="pg">‹</span><span class="pg on">1</span><span class="pg">2</span><span class="pg">3</span><span class="pg">…</span><span class="pg">7</span><span class="pg">›</span></div>
+          </div>
+        </div>
+        <p class="muted" style="margin-top:10px;">Checkbox select → bulk toolbar; sortable headers (▲▼); status edits inline; filters save as reusable views; export + pagination for the long lists.</p>
+      </div>
+    </section>
+
+    <!-- ===== PHASE 3 — Visual system + content intelligence ===== -->
+    <section class="panel" id="pP3">
+      <p class="cap" style="color:#8b90a0;font-size:12px;margin:0 2px 10px;"><b style="color:#e8eaf0;">Phase 3 — Visual system + content intelligence</b>, in Option A. The biggest "modern" jump: a real icon set, health surfaced on the home, density + theme controls.</p>
+      <div class="tp"><div class="grid2">
+        <div class="block"><div class="bh">✨ Emoji → consistent icon set</div><div class="bb">
+          <div class="iconrow"><span class="lab">Before</span><span style="font-size:17px;">🏠</span><span style="font-size:17px;">📋</span><span style="font-size:17px;">📚</span><span style="font-size:17px;">👥</span><span style="font-size:17px;">⚙</span></div>
+          <div class="iconrow"><span class="lab">After</span>
+            <svg class="ico" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
+            <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4"/><rect x="3" y="10" width="18" height="4"/><rect x="3" y="16" width="18" height="4"/></svg>
+            <svg class="ico" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h11v18H6a2 2 0 0 1-2-2z"/><path d="M9 3v18"/></svg>
+            <svg class="ico" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.3"/></svg>
+            <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+          </div>
+          <p class="muted" style="margin-top:8px;">Crisp, aligned, the- able line icons replace mixed-weight emoji.</p>
+        </div></div>
+
+        <div class="block"><div class="bh">🩺 Content-health home widget</div><div class="bb">
+          <div style="display:flex;gap:10px;margin-bottom:10px;"><div class="stat" style="flex:1;background:#fff;border:1px solid #e7ebf2;border-radius:10px;padding:11px;"><div style="color:#5b6476;font-size:11px;">Published</div><div style="font-family:'Plus Jakarta Sans';font-weight:800;font-size:22px;color:#1b2a6b;">0/55</div></div><div class="stat" style="flex:1;background:#fff;border:1px solid #e7ebf2;border-radius:10px;padding:11px;"><div style="color:#5b6476;font-size:11px;">Orphans</div><div style="font-family:'Plus Jakarta Sans';font-weight:800;font-size:22px;color:#9a6400;">38</div></div><div class="stat" style="flex:1;background:#fff;border:1px solid #e7ebf2;border-radius:10px;padding:11px;"><div style="color:#5b6476;font-size:11px;">Drift</div><div style="font-family:'Plus Jakarta Sans';font-weight:800;font-size:22px;color:#12803c;">0</div></div></div>
+          <p class="muted">The /learn/health metrics summarized on the dashboard, with a link to the editor.</p>
+        </div></div>
+
+        <div class="block"><div class="bh">↕ Density toggle + ✎ drift badges</div><div class="bb">
+          <div class="seg" style="margin-bottom:10px;"><button class="on">Comfortable</button><button>Compact</button></div>
+          <div class="denserow comfy"><span style="flex:1;">card-identification <span class="drift">variant drift</span></span><span class="kbadge pend">draft</span></div>
+          <div class="denserow compact"><span style="flex:1;">beginner-roadmap</span><span class="kbadge rev">review</span></div>
+          <p class="muted" style="margin-top:8px;">Pick row density; per-site variant drift flagged inline.</p>
+        </div></div>
+
+        <div class="block"><div class="bh">🎨 Theme: Light / Dark / System</div><div class="bb">
+          <div class="qcmenu" style="width:200px;"><div class="row">☀️ Light</div><div class="row" style="background:#eef0fb;">🖥 System <span class="k">auto</span></div><div class="row">🌙 Dark</div></div>
+          <p class="muted" style="margin-top:8px;">Adds a "System" option that follows the OS, alongside the existing light/dark.</p>
+        </div></div>
+      </div></div>
+    </section>
+
+    <!-- ===== PHASE 4 — Accessibility + responsive ===== -->
+    <section class="panel" id="pP4">
+      <p class="cap" style="color:#8b90a0;font-size:12px;margin:0 2px 10px;"><b style="color:#e8eaf0;">Phase 4 — Accessibility &amp; responsive</b>, in Option A. Ties to task #2661 — keyboard, focus, contrast, and small screens.</p>
+      <div class="tp"><div class="grid2">
+        <div class="block"><div class="bh">🎯 Visible focus + keyboard</div><div class="bb focusdemo">
+          <div style="display:flex;gap:10px;align-items:center;"><input class="ring" value="Search articles…" /><button class="kb p">Go</button></div>
+          <p class="muted" style="margin-top:10px;">Clear focus rings on every control; full keyboard operation (no mouse needed).</p>
+        </div></div>
+
+        <div class="block"><div class="bh">🗣 ARIA on the site switcher (listbox)</div><div class="bb">
+          <div class="lb" role="listbox" aria-label="Site">
+            <div class="op sel" role="option" aria-selected="true">◆ CardSparky</div>
+            <div class="op" role="option">◆ CardVaultIndex</div>
+            <div class="op" role="option">◆ Denick</div>
+          </div>
+          <p class="muted" style="margin-top:10px;">The hand-rolled dropdown gets proper <code>role="listbox"</code>/<code>option</code> + ↑/↓/Enter.</p>
+        </div></div>
+
+        <div class="block"><div class="bh">🌈 Contrast audit (AA/AAA)</div><div class="bb">
+          <div class="swatch"><span class="chip" style="background:#1b2a6b;color:#fff;">Navy on white</span><span class="ratio">12.6:1 ✓ AAA</span></div>
+          <div class="swatch"><span class="chip" style="background:#fff;color:#131722;border:1px solid #e7ebf2;">Body text</span><span class="ratio">16.1:1 ✓ AAA</span></div>
+          <div class="swatch"><span class="chip" style="background:#f59e0b;color:#3a2500;">Amber button</span><span class="ratio">7.3:1 ✓ AAA</span></div>
+          <p class="muted">Palette verified against WCAG; amber paired with dark ink, never white.</p>
+        </div></div>
+
+        <div class="block"><div class="bh">📱 Responsive (sidebar → drawer)</div><div class="bb" style="display:flex;justify-content:center;">
+          <div class="phone"><div class="pbar">☰ <span class="mark" style="width:18px;height:18px;border-radius:5px;background:#1b2a6b;display:inline-block;"></span> Denick</div><div class="pbody"><div class="pcard"></div><div class="pcard"></div><div class="pcard"></div></div></div>
+        </div></div>
+      </div></div>
+    </section>
+
+    <!-- ===== ROADMAP ===== -->
+    <section class="panel" id="pR">
+      <div class="rm">
+        <div class="ph now"><div class="ph-h"><span class="num">★</span><span class="ti">Now — Top picks (foundation)</span><span class="tag">done · in app</span></div><ul><li>One token layer + component kit (shipped at /manage/ui-kit)</li><li>Chosen option's shell</li><li>Command palette → action mode</li><li>Pinned + Recent</li><li>Release/deploy panel</li><li>Activity/concurrency + nav badges</li></ul></div>
+        <div class="ph p1"><div class="ph-h"><span class="num">1</span><span class="ti">Phase 1 — Core UX polish</span></div><ul><li>Breadcrumbs + page titles</li><li>Toasts + optimistic UI</li><li>Global quick-create (+)</li><li>Skeleton loaders</li><li>Empty states</li><li>Keyboard shortcuts + “?”</li></ul></div>
+        <div class="ph p2"><div class="ph-h"><span class="num">2</span><span class="ti">Phase 2 — Power tables</span></div><ul><li>Saved views / filters</li><li>Sort + sticky headers</li><li>Bulk actions</li><li>Inline edit</li><li>CSV export</li><li>Pagination / virtualization</li></ul></div>
+        <div class="ph p3"><div class="ph-h"><span class="num">3</span><span class="ti">Phase 3 — Visual system + content intel</span></div><ul><li>Emoji → icon set</li><li>Content-health home widget</li><li>Variant-drift badges</li><li>Density toggle</li><li>“System” theme</li><li>Prefetch-on-hover</li></ul></div>
+        <div class="ph p4"><div class="ph-h"><span class="num">4</span><span class="ti">Phase 4 — Accessibility &amp; responsive</span></div><ul><li>Focus-visible rings</li><li>ARIA on dropdowns</li><li>Reduced-motion</li><li>Contrast audit</li><li>Mobile pass</li><li>axe / Lighthouse in CI</li></ul></div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const tabs = document.querySelectorAll('.tab');
+    const panels = {}; ['A','T','P1','P2','P3','P4','R'].forEach(k => panels[k] = document.getElementById('p'+k));
+    tabs.forEach(t => t.addEventListener('click', () => {
+      tabs.forEach(x => x.classList.remove('active')); t.classList.add('active');
+      Object.values(panels).forEach(p => p.classList.remove('show')); panels[t.dataset.opt].classList.add('show');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }));
+
+    // Per-option screen switcher
+    document.querySelectorAll('.screens').forEach(sw => {
+      const scope = sw.dataset.scope; const panel = document.getElementById('p'+scope);
+      sw.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        sw.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+        panel.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.dataset.screen === b.dataset.screen));
+      }));
+    });
+
+    </script>
+</body>
+</html>

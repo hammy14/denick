@@ -4,6 +4,10 @@ import { useSite } from '../context/SiteContext'
 import { useTheme } from '../hooks/useTheme'
 import DenickLogo, { DenickIcon } from './DenickLogo'
 import CommandPalette from './CommandPalette'
+import { useUiTheme, UI_THEMES, ToastHost } from './ui'
+import KeyboardShortcuts from './KeyboardShortcuts'
+import { authFetch } from '../context/AuthContext'
+import { API_BASE } from '../config/api'
 import { SiteSwitcherIcon } from './SiteIcon'
 import { ALL_NAV_GROUPS, isGroupVisibleForSite, isItemVisibleForSite } from '../config/nav'
 
@@ -67,6 +71,72 @@ function SiteSwitcher({ sites, activeSite, setActiveSite }) {
   )
 }
 
+// Breadcrumb trail derived from the route + nav config (#2758): Home › Group › Item.
+function titleCase(s) { return String(s).toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) }
+function Breadcrumbs({ pathname, groups }) {
+  let group = null, item = null
+  for (const g of groups) {
+    for (const it of g.items) {
+      if (pathname === it.path || (it.path !== '/' && pathname.startsWith(it.path))) { group = g; item = it }
+    }
+  }
+  const crumbs = [{ label: 'Home', to: '/' }]
+  if (pathname !== '/') {
+    if (group) crumbs.push({ label: titleCase(group.label) })
+    crumbs.push({ label: item ? item.label : titleCase(pathname.replace(/^\//, '').replace(/\//g, ' › ')) })
+  } else {
+    crumbs[0] = { label: 'Dashboard' }
+  }
+  return (
+    <nav aria-label="Breadcrumb" style={{ fontSize: '0.72rem', color: 'var(--text-muted)', padding: '0.25rem 0 0.75rem', display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      {crumbs.map((c, i) => (
+        <span key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          {i > 0 && <span aria-hidden="true" style={{ opacity: 0.5 }}>›</span>}
+          {c.to ? <Link to={c.to} style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>{c.label}</Link>
+                : <span style={i === crumbs.length - 1 ? { color: 'var(--text)', fontWeight: 600 } : undefined}>{c.label}</span>}
+        </span>
+      ))}
+    </nav>
+  )
+}
+
+// Global quick-create (+) menu (#2767) — create common entities / start a deploy
+// from anywhere in the topbar.
+function QuickCreate() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useEffect(() => {
+    const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [])
+  const items = [
+    { label: 'New task', icon: '📋', to: '/projects?new=task' },
+    { label: 'New article', icon: '📝', to: '/content/articles?new=1' },
+    { label: 'New announcement', icon: '📢', to: '/content/announcements?new=1' },
+    { label: 'New learn path', icon: '📚', to: '/content/learn?new=path' },
+    { label: 'Deploy a site', icon: '🚀', to: '/manage/releases' },
+  ]
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Quick create" className="hide-mobile"
+        style={{ fontSize: '0.78rem', fontWeight: 600, padding: '0.35rem 0.7rem', borderRadius: 8, border: 'none', background: 'var(--brand)', color: '#fff', cursor: 'pointer' }}>+ New ▾</button>
+      {open && (
+        <div role="menu" style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, width: 220, background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 10, boxShadow: 'var(--shadow-lg)', overflow: 'hidden', zIndex: 60 }}>
+          {items.map(it => (
+            <Link key={it.to} to={it.to} role="menuitem" onClick={() => setOpen(false)}
+              style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '0.55rem 0.8rem', fontSize: '0.85rem', color: 'var(--text)', textDecoration: 'none' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'var(--gray-100)'}
+              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}>
+              <span aria-hidden="true">{it.icon}</span>{it.label}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function DenickLayout({ topbarRight, children }) {
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
@@ -74,6 +144,54 @@ export default function DenickLayout({ topbarRight, children }) {
   const [collapsedSections, setCollapsedSections] = useState(loadCollapsedSections)
   const { sites, activeSite, setActiveSite } = useSite()
   const { theme, toggleTheme } = useTheme()
+  // UI design theme (Focused Light default) — applies data-ui on <html>. The
+  // ui-kit tokens are namespaced (--ui-*/.ui-*), so this doesn't restyle legacy
+  // pages until they adopt the kit (#2756).
+  const { ui, setUi } = useUiTheme()
+
+  // Sidebar badge counts (#2759) — fail-soft; refresh on navigation.
+  const [navCounts, setNavCounts] = useState({})
+  useEffect(() => {
+    let on = true
+    authFetch(`${API_BASE}/api/nav/counts`).then(r => (r.ok ? r.json() : null)).then(d => { if (on && d) setNavCounts(d) }).catch(() => {})
+    return () => { on = false }
+  }, [location.pathname])
+  const badgeFor = (key) => key === 'learn-hub' ? (navCounts.learnReview || 0) + (navCounts.learnDrift || 0)
+    : key === 'plan-requests' ? (navCounts.planRequests || 0) : 0
+
+  // Pinned + Recent navigation (#2760) — both persisted; recents auto-tracked.
+  const [pins, setPins] = useState(() => { try { return new Set(JSON.parse(localStorage.getItem('denick_pins') || '[]')) } catch { return new Set() } })
+  const [recents, setRecents] = useState(() => { try { return JSON.parse(localStorage.getItem('denick_recents') || '[]') } catch { return [] } })
+  const togglePin = (key) => setPins(prev => {
+    const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key)
+    try { localStorage.setItem('denick_pins', JSON.stringify([...n])) } catch { /* ignore */ }
+    return n
+  })
+  const itemByKey = (key) => { for (const g of ALL_NAV_GROUPS) for (const it of g.items) if (it.key === key) return it; return null }
+  // Persistent page title (#2765): document.title reflects the current page.
+  useEffect(() => {
+    let label = 'Dashboard'
+    if (location.pathname !== '/') {
+      for (const g of ALL_NAV_GROUPS) for (const it of g.items) {
+        if (location.pathname === it.path || (it.path !== '/' && location.pathname.startsWith(it.path))) label = it.label
+      }
+    }
+    document.title = `${label} · Denick Admin`
+  }, [location.pathname])
+
+  useEffect(() => {
+    let found = null
+    for (const g of ALL_NAV_GROUPS) for (const it of g.items) {
+      if (location.pathname === it.path || (it.path !== '/' && location.pathname.startsWith(it.path))) found = it
+    }
+    if (!found) return
+    setRecents(prev => {
+      const next = [{ key: found.key, path: found.path, label: found.label, icon: found.icon }, ...prev.filter(r => r.key !== found.key)].slice(0, 5)
+      try { localStorage.setItem('denick_recents', JSON.stringify(next)) } catch { /* ignore */ }
+      return next
+    })
+  }, [location.pathname])
+  const pinnedItems = [...pins].map(itemByKey).filter(Boolean).filter(it => isItemVisibleForSite(it, activeSite))
 
   // Filter nav groups by the active site's capabilities (shared logic, so the
   // Site Tab Matrix page stays in sync with what the sidebar actually shows).
@@ -105,9 +223,19 @@ export default function DenickLayout({ topbarRight, children }) {
           </div>
         </div>
         <div style={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
-          <button type="button" aria-label="Open command search (Command K)" style={{ fontSize: '0.7rem', padding: '0.2rem 0.5rem', background: 'var(--gray-100)', borderRadius: 4, color: 'var(--text-muted)', border: '1px solid var(--border)', cursor: 'pointer' }} onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}>⌘K Search</button>
+          <button type="button" aria-label="Open command search (Command K)"
+            style={{ width: '100%', maxWidth: 460, display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8rem', padding: '0.45rem 0.75rem', background: 'var(--gray-50)', borderRadius: 8, color: 'var(--text-muted)', border: '1px solid var(--border)', cursor: 'pointer', textAlign: 'left' }}
+            onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}>
+            <span aria-hidden="true">🔍</span>
+            <span>Search or run a command…</span>
+            <span style={{ marginLeft: 'auto', fontSize: '0.68rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 4, padding: '1px 6px' }}>⌘K</span>
+          </button>
         </div>
         <div className="layout-topbar-right" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <QuickCreate />
+          <select value={ui} onChange={e => setUi(e.target.value)} className="hide-mobile" aria-label="UI theme" title="UI theme" style={{ fontSize: '0.72rem', padding: '0.3rem 0.4rem', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', cursor: 'pointer' }}>
+            {UI_THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
           <button onClick={toggleTheme} className="theme-toggle" style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }} aria-label="Toggle dark mode" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
             {theme === 'dark' ? '☀️' : '🌙'}
           </button>
@@ -126,6 +254,23 @@ export default function DenickLayout({ topbarRight, children }) {
               <SiteSwitcherIcon site={activeSite} size={24} />
             </div>
           )}
+          {!collapsed && (pinnedItems.length > 0 || recents.length > 0) && [
+            { label: 'PINNED', items: pinnedItems },
+            { label: 'RECENT', items: recents },
+          ].filter(sec => sec.items.length > 0).map(sec => (
+            <div key={sec.label}>
+              <div style={{ padding: '0.75rem 1rem 0.25rem', fontSize: '0.6rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em' }}>{sec.label}</div>
+              {sec.items.map(it => {
+                const isActive = location.pathname === it.path || (it.path !== '/' && location.pathname.startsWith(it.path))
+                return (
+                  <Link key={sec.label + it.key} to={it.path} className={`sidebar-item ${isActive ? 'sidebar-item-active' : ''}`} onClick={() => setMobileOpen(false)}>
+                    <span className="sidebar-icon" aria-hidden="true">{it.icon}</span>
+                    <span className="sidebar-label" style={{ flex: 1 }}>{it.label}</span>
+                  </Link>
+                )
+              })}
+            </div>
+          ))}
           {NAV_GROUPS.map(group => (
             <div key={group.label}>
               {!collapsed && (
@@ -154,9 +299,20 @@ export default function DenickLayout({ topbarRight, children }) {
                     onClick={() => setMobileOpen(false)}
                   >
                     <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
-                    {!collapsed && <span className="sidebar-label">{item.label}</span>}
+                    {!collapsed && <span className="sidebar-label" style={{ flex: 1 }}>{item.label}</span>}
+                    {!collapsed && !item.comingSoon && badgeFor(item.key) > 0 && (
+                      <span aria-label={`${badgeFor(item.key)} pending`} style={{ fontSize: '0.6rem', fontWeight: 800, color: 'var(--brand)', background: 'var(--brand-subtle)', padding: '0.05rem 0.4rem', borderRadius: 999 }}>{badgeFor(item.key)}</span>
+                    )}
                     {!collapsed && item.comingSoon && (
-                      <span style={{ marginLeft: 'auto', fontSize: '0.55rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#f59e0b', background: 'rgba(245,158,11,0.14)', padding: '0.05rem 0.35rem', borderRadius: 999 }}>soon</span>
+                      <span style={{ fontSize: '0.55rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#f59e0b', background: 'rgba(245,158,11,0.14)', padding: '0.05rem 0.35rem', borderRadius: 999 }}>soon</span>
+                    )}
+                    {!collapsed && !item.comingSoon && (
+                      <span role="button" tabIndex={0} aria-label={pins.has(item.key) ? `Unpin ${item.label}` : `Pin ${item.label}`} title={pins.has(item.key) ? 'Unpin' : 'Pin'}
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); togglePin(item.key) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); togglePin(item.key) } }}
+                        style={{ marginLeft: 6, fontSize: '0.72rem', lineHeight: 1, opacity: pins.has(item.key) ? 1 : 0.3, cursor: 'pointer' }}>
+                        {pins.has(item.key) ? '★' : '☆'}
+                      </span>
                     )}
                   </Link>
                 )
@@ -166,6 +322,7 @@ export default function DenickLayout({ topbarRight, children }) {
         </nav>
 
         <main className="layout-main" id="main-content" tabIndex={-1}>
+          <Breadcrumbs pathname={location.pathname} groups={NAV_GROUPS} />
           {children}
           <footer className="layout-footer" role="contentinfo">
             <div className="layout-footer-text">
@@ -183,6 +340,8 @@ export default function DenickLayout({ topbarRight, children }) {
         </main>
       </div>
       <CommandPalette />
+      <ToastHost />
+      <KeyboardShortcuts />
     </div>
   )
 }

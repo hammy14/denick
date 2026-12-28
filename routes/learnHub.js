@@ -811,6 +811,22 @@ export default function learnHubRoutes(pools) {
     } catch (err) { sendError(res, err) }
   })
 
+  // GET /nav/counts — small badge counts for the sidebar (#2759). Each sub-count
+  // is independently fail-soft so one bad query never blanks the others.
+  r.get('/nav/counts', requireAuth, async (req, res) => {
+    const out = { learnReview: 0, learnDrift: 0, planRequests: 0 }
+    try { const [[a]] = await content().query(`SELECT COUNT(*) n FROM learn_articles WHERE deleted_at IS NULL AND status='review'`); out.learnReview = a.n } catch { /* ignore */ }
+    try {
+      const [[d]] = await content().query(
+        `SELECT COUNT(*) n FROM learn_article_sites las JOIN learn_articles a ON a.id = las.article_id
+          WHERE a.deleted_at IS NULL AND (las.variant_body IS NOT NULL OR las.variant_title IS NOT NULL)
+            AND (las.base_synced_at IS NULL OR a.updated_at > las.base_synced_at)`)
+      out.learnDrift = d.n
+    } catch { /* ignore */ }
+    try { const [[p]] = await authPool().query(`SELECT COUNT(*) n FROM plan_requests`); out.planRequests = p.n } catch { /* ignore */ }
+    res.json(out)
+  })
+
   // Acknowledge a variant as reconciled with the current base (stops flagging it)
   // without changing the variant content — for when the base edit didn't affect it.
   r.post('/learn/articles/:id/sites/:siteId/reconcile', requireEditor, async (req, res) => {

@@ -50,6 +50,7 @@ import soccerBeaconRoutes from './routes/soccerBeacon.js'
 import redditRoutes from './routes/reddit.js'
 import contentManagementRoutes from './routes/contentManagement.js'
 import learnHubRoutes from './routes/learnHub.js'
+import releaseRoutes from './routes/release.js'
 import cardsparkyMetricsRoutes from './routes/cardsparkyMetrics.js'
 import cardVaultIndexMetricsRoutes from './routes/cardVaultIndexMetrics.js'
 import coachEricMetricsRoutes from './routes/coachEricMetrics.js'
@@ -272,6 +273,7 @@ app.use('/api', soccerBeaconRoutes(pools))
 app.use('/api', redditRoutes(pools))
 app.use('/api', contentManagementRoutes(pools))
 app.use('/api', learnHubRoutes(pools))
+app.use('/api', releaseRoutes(pools))
 app.use('/api', cardsparkyMetricsRoutes(pools))
 app.use('/api', cardVaultIndexMetricsRoutes(pools))
 app.use('/api', coachEricMetricsRoutes(pools))

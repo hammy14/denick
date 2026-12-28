@@ -66,6 +66,10 @@
   --text:           var(--primary);
   --text-muted:     #64748b;
   --border:         var(--gray-100);
+  /* Previously only defined in admin-theme.css; kept here so the palette has a
+     single source (#2757). */
+  --silver:         #94a3b8;
+  --brand-dark:     #0f1740;
 }
 
 [data-theme="dark"] {

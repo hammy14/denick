@@ -65,6 +65,7 @@ export const ALL_NAV_GROUPS = [
     { key: 'tab-matrix', path: '/manage/tab-matrix', label: 'Tab Matrix', icon: '🧩' },
     { key: 'qrg', path: '/manage/qrg', label: 'QRG & Docs', icon: '📖' },
     { key: 'ui-kit', path: '/manage/ui-kit', label: 'UI Kit', icon: '🎨' },
+    { key: 'releases', path: '/manage/releases', label: 'Releases', icon: '🚀' },
     { key: 'plan-requests', path: '/manage/plan-requests', label: 'Plan Requests', icon: '⬆️' },
     { key: 'environment', path: '/manage/environment', label: 'Environment & Ops', icon: '⚙️' },
   ]},
