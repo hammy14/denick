@@ -34,6 +34,7 @@ import SiteTabMatrix from './pages/manage/SiteTabMatrix'
 import QRGPage from './pages/manage/QRGPage'
 import PlanRequests from './pages/manage/PlanRequests'
 import LogoSettings from './pages/manage/LogoSettings'
+import UiKitPreview from './pages/manage/UiKitPreview'
 import PPLeagues from './pages/pp/PPLeagues'
 import PPTeams from './pages/pp/PPTeams'
 import PPPlayers from './pages/pp/PPPlayers'
@@ -147,6 +148,7 @@ function AppContent() {
         <Route path="/manage/sites" element={<SiteSettings />} />
         <Route path="/manage/tab-matrix" element={<SiteTabMatrix />} />
         <Route path="/manage/qrg" element={<QRGPage />} />
+        <Route path="/manage/ui-kit" element={<UiKitPreview />} />
         <Route path="/manage/plan-requests" element={<PlanRequests />} />
         <Route path="/manage/environment" element={<EnvironmentViewer />} />
         <Route path="/manage/users" element={<UserManagement />} />
