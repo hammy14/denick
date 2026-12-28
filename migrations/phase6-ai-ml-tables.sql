@@ -146,24 +146,7 @@ CREATE TABLE IF NOT EXISTS category_recommendations (
 -- TASK 898: Demand Prediction Model
 -- ─────────────────────────────────────────────────────────────────────────
 
-CREATE TABLE IF NOT EXISTS demand_forecasts (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  card_id INT NOT NULL,
-  category_id INT,
-  forecast_period INT,
-  predicted_demand INT,
-  confidence DECIMAL(3, 2),
-  lower_bound INT,
-  upper_bound INT,
-  trend_direction VARCHAR(50),
-  trend_strength DECIMAL(3, 2),
-  seasonality_detected BOOLEAN,
-  volatility DECIMAL(5, 3),
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  INDEX idx_card_id (card_id),
-  INDEX idx_category_id (category_id),
-  INDEX idx_created_at (created_at)
-);
+-- demand_forecasts removed: dropped as a vestigial table (demand_forecast cluster) in the Dec 2026 DB audit. Do not recreate.
 
 CREATE TABLE IF NOT EXISTS demand_patterns (
   id INT PRIMARY KEY AUTO_INCREMENT,
@@ -359,7 +342,6 @@ CREATE TABLE IF NOT EXISTS trending_keywords (
 -- Create indexes for performance
 CREATE INDEX idx_pricing_recommendations_card_category ON pricing_recommendations(card_id, category_id);
 CREATE INDEX idx_market_analysis_category ON market_analysis(category_id);
-CREATE INDEX idx_demand_forecasts_card_category ON demand_forecasts(card_id, category_id);
 CREATE INDEX idx_fraud_analysis_transaction ON fraud_analysis(transaction_id);
 CREATE INDEX idx_seller_behavior_seller ON seller_behavior_analysis(seller_id);
 CREATE INDEX idx_buyer_behavior_buyer ON buyer_behavior_analysis(buyer_id);

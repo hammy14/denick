@@ -169,27 +169,8 @@ const tables = [
     )`,
   },
   // Task 898: Demand Prediction
-  {
-    name: 'demand_forecasts',
-    sql: `CREATE TABLE IF NOT EXISTS demand_forecasts (
-      id INT PRIMARY KEY AUTO_INCREMENT,
-      card_id INT NOT NULL,
-      category_id INT,
-      forecast_period INT,
-      predicted_demand INT,
-      confidence DECIMAL(3, 2),
-      lower_bound INT,
-      upper_bound INT,
-      trend_direction VARCHAR(50),
-      trend_strength DECIMAL(3, 2),
-      seasonality_detected BOOLEAN,
-      volatility DECIMAL(5, 3),
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_card_id (card_id),
-      INDEX idx_category_id (category_id),
-      INDEX idx_created_at (created_at)
-    )`,
-  },
+  // Note: demand_forecasts removed; dropped as a vestigial table (demand_forecast
+  // cluster) in the Dec 2026 DB audit. Do not re-add.
   {
     name: 'demand_patterns',
     sql: `CREATE TABLE IF NOT EXISTS demand_patterns (

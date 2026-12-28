@@ -35,13 +35,13 @@ async function verify() {
       `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'tex7275_ProjectTracker' AND TABLE_NAME IN (
         'pricing_recommendations', 'market_analysis', 'competitor_analysis', 'ab_tests',
         'listing_optimizations', 'keyword_analysis', 'seo_suggestions', 'category_recommendations',
-        'demand_forecasts', 'demand_patterns', 'sales_history', 'category_demand_insights',
+        'demand_patterns', 'sales_history', 'category_demand_insights',
         'fraud_analysis', 'seller_behavior_analysis', 'buyer_behavior_analysis',
         'transaction_anomalies', 'fraud_statistics', 'listings', 'transactions', 'trending_keywords'
       )`
     )
 
-    console.log(`\n📊 Database Tables: ${tables.length}/20`)
+    console.log(`\n📊 Database Tables: ${tables.length}/19`)
     tables.forEach(t => {
       console.log(`   ✅ ${t.TABLE_NAME}`)
     })
@@ -67,18 +67,18 @@ async function verify() {
     })
 
     console.log(`\n${'='.repeat(70)}`)
-    if (allDone && tables.length === 20 && filesOk) {
+    if (allDone && tables.length === 19 && filesOk) {
       console.log(`✨ Phase 6 Implementation: COMPLETE & VERIFIED`)
       console.log(`\n📈 Summary:`)
       console.log(`   • All 4 tasks marked as Done`)
-      console.log(`   • All 20 database tables created`)
+      console.log(`   • All 19 database tables created`)
       console.log(`   • All 7 code files created`)
       console.log(`   • Build passing`)
       console.log(`\n🚀 Ready for production deployment!`)
     } else {
       console.log(`⚠️  Phase 6 Implementation: INCOMPLETE`)
       console.log(`   Tasks Done: ${tasks.filter(t => t.status === 'Done').length}/4`)
-      console.log(`   Tables Created: ${tables.length}/20`)
+      console.log(`   Tables Created: ${tables.length}/19`)
       console.log(`   Files Created: ${files.filter(f => fs.existsSync(f)).length}/${files.length}`)
     }
     console.log(`${'='.repeat(70)}\n`)

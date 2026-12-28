@@ -83,7 +83,6 @@ async function runMigration() {
         'keyword_analysis',
         'seo_suggestions',
         'category_recommendations',
-        'demand_forecasts',
         'demand_patterns',
         'sales_history',
         'category_demand_insights',
