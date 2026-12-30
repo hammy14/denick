@@ -4,7 +4,7 @@ import { useSite } from '../context/SiteContext'
 import { useTheme } from '../hooks/useTheme'
 import DenickLogo, { DenickIcon } from './DenickLogo'
 import CommandPalette from './CommandPalette'
-import { useUiTheme, UI_THEMES, ToastHost } from './ui'
+import { useUiTheme, UI_THEMES, ToastHost, Icon, navIconName } from './ui'
 import KeyboardShortcuts from './KeyboardShortcuts'
 import { authFetch } from '../context/AuthContext'
 import { API_BASE } from '../config/api'
@@ -26,9 +26,17 @@ function saveCollapsedSections(sections) {
   localStorage.setItem('denick_collapsed_sections', JSON.stringify(sections))
 }
 
+// Site switcher (#2784) — a proper ARIA listbox: role=listbox/option,
+// aria-selected, aria-activedescendant, and full keyboard operation
+// (↑/↓/Home/End to move, Enter/Space to select, Esc to close, type-ahead by
+// first letter). Focus moves to the list on open and back to the button on close.
 function SiteSwitcher({ sites, activeSite, setActiveSite }) {
   const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0) // index of the keyboard-focused option
   const ref = useRef(null)
+  const btnRef = useRef(null)
+  const listRef = useRef(null)
+  const listId = 'site-switcher-list'
 
   useEffect(() => {
     function handleClick(e) { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
@@ -36,11 +44,50 @@ function SiteSwitcher({ sites, activeSite, setActiveSite }) {
     return () => document.removeEventListener('mousedown', handleClick)
   }, [])
 
+  // When opening, focus the list and point the active option at the current site.
+  useEffect(() => {
+    if (!open) return
+    const idx = Math.max(0, sites.findIndex(s => s.id === activeSite?.id))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sync active option to the current site when the listbox opens
+    setActive(idx)
+    requestAnimationFrame(() => listRef.current?.focus())
+  }, [open, sites, activeSite])
+
+  const choose = (s) => { setActiveSite(s); setOpen(false); requestAnimationFrame(() => btnRef.current?.focus()) }
+  const close = () => { setOpen(false); requestAnimationFrame(() => btnRef.current?.focus()) }
+
+  function onListKeyDown(e) {
+    switch (e.key) {
+      case 'ArrowDown': e.preventDefault(); setActive(i => Math.min(sites.length - 1, i + 1)); break
+      case 'ArrowUp': e.preventDefault(); setActive(i => Math.max(0, i - 1)); break
+      case 'Home': e.preventDefault(); setActive(0); break
+      case 'End': e.preventDefault(); setActive(sites.length - 1); break
+      case 'Enter': case ' ': e.preventDefault(); if (sites[active]) choose(sites[active]); break
+      case 'Escape': e.preventDefault(); close(); break
+      case 'Tab': setOpen(false); break
+      default:
+        if (e.key.length === 1 && /\S/.test(e.key)) {
+          const k = e.key.toLowerCase()
+          const start = (active + 1) % sites.length
+          const order = [...sites.slice(start), ...sites.slice(0, start)]
+          const hit = order.find(s => s.name.toLowerCase().startsWith(k))
+          if (hit) setActive(sites.indexOf(hit))
+        }
+    }
+  }
+
+  function onBtnKeyDown(e) {
+    if (!open && (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(true) }
+  }
+
+  const activeId = sites[active] ? `site-opt-${sites[active].id}` : undefined
   return (
     <div ref={ref} style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #e2e8f0', position: 'relative' }}>
-      <div style={{ fontSize: '0.6rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '0.4rem' }}>SITE</div>
+      <div id="site-switcher-label" style={{ fontSize: '0.6rem', fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '0.4rem' }}>SITE</div>
       <button
+        ref={btnRef}
         onClick={() => setOpen(o => !o)}
+        onKeyDown={onBtnKeyDown}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={`Active site: ${activeSite?.name || 'none selected'}. Change site`}
@@ -48,24 +95,39 @@ function SiteSwitcher({ sites, activeSite, setActiveSite }) {
       >
         {activeSite && <SiteSwitcherIcon site={activeSite} size={20} />}
         <span style={{ flex: 1, fontWeight: 600 }}>{activeSite?.name || 'Select site'}</span>
-        <span style={{ fontSize: '0.6rem', color: '#94a3b8' }}>{open ? '▲' : '▼'}</span>
+        <span aria-hidden="true" style={{ fontSize: '0.6rem', color: '#94a3b8' }}>{open ? '▲' : '▼'}</span>
       </button>
       {open && (
-        <div style={{ position: 'absolute', left: '1rem', right: '1rem', top: '100%', background: 'white', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', zIndex: 50, overflow: 'hidden', marginTop: 2 }}>
-          {sites.map(s => (
-            <button
-              key={s.id}
-              onClick={() => { setActiveSite(s); setOpen(false) }}
-              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0.75rem', background: activeSite?.id === s.id ? '#eff6ff' : 'transparent', border: 'none', borderBottom: '1px solid #f1f5f9', fontSize: '0.82rem', cursor: 'pointer', color: '#1e293b', textAlign: 'left' }}
-              onMouseEnter={e => { if (activeSite?.id !== s.id) e.currentTarget.style.background = '#f8fafc' }}
-              onMouseLeave={e => { if (activeSite?.id !== s.id) e.currentTarget.style.background = 'transparent' }}
-            >
-              <SiteSwitcherIcon site={s} size={20} />
-              <span style={{ fontWeight: activeSite?.id === s.id ? 700 : 400 }}>{s.name}</span>
-              {activeSite?.id === s.id && <span style={{ marginLeft: 'auto', color: '#3b82f6', fontSize: '0.75rem' }}>✓</span>}
-            </button>
-          ))}
-        </div>
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          tabIndex={-1}
+          aria-labelledby="site-switcher-label"
+          aria-activedescendant={activeId}
+          onKeyDown={onListKeyDown}
+          style={{ position: 'absolute', left: '1rem', right: '1rem', top: '100%', background: 'white', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', zIndex: 50, overflow: 'hidden', marginTop: 2, listStyle: 'none', padding: 0, outline: 'none' }}
+        >
+          {sites.map((s, i) => {
+            const selected = activeSite?.id === s.id
+            const focused = i === active
+            return (
+              <li
+                key={s.id}
+                id={`site-opt-${s.id}`}
+                role="option"
+                aria-selected={selected}
+                onClick={() => choose(s)}
+                onMouseEnter={() => setActive(i)}
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0.75rem', background: focused ? '#eff6ff' : 'transparent', borderBottom: '1px solid #f1f5f9', fontSize: '0.82rem', cursor: 'pointer', color: '#1e293b' }}
+              >
+                <SiteSwitcherIcon site={s} size={20} />
+                <span style={{ fontWeight: selected ? 700 : 400 }}>{s.name}</span>
+                {selected && <span aria-hidden="true" style={{ marginLeft: 'auto', color: '#3b82f6', fontSize: '0.75rem' }}>✓</span>}
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )
@@ -143,11 +205,22 @@ export default function DenickLayout({ topbarRight, children }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsedSections, setCollapsedSections] = useState(loadCollapsedSections)
   const { sites, activeSite, setActiveSite } = useSite()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, mode, toggleTheme } = useTheme()
   // UI design theme (Focused Light default) — applies data-ui on <html>. The
   // ui-kit tokens are namespaced (--ui-*/.ui-*), so this doesn't restyle legacy
   // pages until they adopt the kit (#2756).
   const { ui, setUi } = useUiTheme()
+
+  // Density preference (#2780) — comfortable (default) vs compact. Persisted and
+  // applied as data-density on <html>, which drives --ui-density in ui-kit.css.
+  const [density, setDensity] = useState(() => {
+    try { return localStorage.getItem('denick_density') === 'compact' ? 'compact' : 'comfortable' } catch { return 'comfortable' }
+  })
+  useEffect(() => {
+    document.documentElement.setAttribute('data-density', density)
+    try { localStorage.setItem('denick_density', density) } catch { /* ignore */ }
+  }, [density])
+  const toggleDensity = () => setDensity(d => d === 'compact' ? 'comfortable' : 'compact')
 
   // Sidebar badge counts (#2759) — fail-soft; refresh on navigation.
   const [navCounts, setNavCounts] = useState({})
@@ -232,12 +305,21 @@ export default function DenickLayout({ topbarRight, children }) {
           </button>
         </div>
         <div className="layout-topbar-right" style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {/* Mobile-only search/command entry (#2787) — the center search bar is
+              hidden on phones and ⌘K needs a keyboard, so give touch users a tap
+              target that opens the same command palette. */}
+          <button type="button" className="show-mobile" aria-label="Search or run a command"
+            onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
+            style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }}>🔍</button>
           <QuickCreate />
           <select value={ui} onChange={e => setUi(e.target.value)} className="hide-mobile" aria-label="UI theme" title="UI theme" style={{ fontSize: '0.72rem', padding: '0.3rem 0.4rem', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', cursor: 'pointer' }}>
             {UI_THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
-          <button onClick={toggleTheme} className="theme-toggle" style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }} aria-label="Toggle dark mode" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-            {theme === 'dark' ? '☀️' : '🌙'}
+          <button onClick={toggleDensity} className="hide-mobile" aria-pressed={density === 'compact'} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }} aria-label={density === 'compact' ? 'Switch to comfortable density' : 'Switch to compact density'} title={density === 'compact' ? 'Comfortable density' : 'Compact density'}>
+            {density === 'compact' ? '▦' : '▤'}
+          </button>
+          <button onClick={toggleTheme} className="theme-toggle" style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }} aria-label={`Theme: ${mode}. Click to change`} title={mode === 'system' ? `System (${theme}) — click for light` : mode === 'light' ? 'Light — click for dark' : 'Dark — click for system'}>
+            {mode === 'system' ? '🖥️' : mode === 'dark' ? '🌙' : '☀️'}
           </button>
           {topbarRight}
         </div>
@@ -264,7 +346,7 @@ export default function DenickLayout({ topbarRight, children }) {
                 const isActive = location.pathname === it.path || (it.path !== '/' && location.pathname.startsWith(it.path))
                 return (
                   <Link key={sec.label + it.key} to={it.path} className={`sidebar-item ${isActive ? 'sidebar-item-active' : ''}`} onClick={() => setMobileOpen(false)}>
-                    <span className="sidebar-icon" aria-hidden="true">{it.icon}</span>
+                    <span className="sidebar-icon" aria-hidden="true">{navIconName(it.key) ? <Icon name={navIconName(it.key)} size={16} /> : it.icon}</span>
                     <span className="sidebar-label" style={{ flex: 1 }}>{it.label}</span>
                   </Link>
                 )
@@ -298,7 +380,7 @@ export default function DenickLayout({ topbarRight, children }) {
                     aria-current={isActive ? 'page' : undefined}
                     onClick={() => setMobileOpen(false)}
                   >
-                    <span className="sidebar-icon" aria-hidden="true">{item.icon}</span>
+                    <span className="sidebar-icon" aria-hidden="true">{navIconName(item.key) ? <Icon name={navIconName(item.key)} size={16} /> : item.icon}</span>
                     {!collapsed && <span className="sidebar-label" style={{ flex: 1 }}>{item.label}</span>}
                     {!collapsed && !item.comingSoon && badgeFor(item.key) > 0 && (
                       <span aria-label={`${badgeFor(item.key)} pending`} style={{ fontSize: '0.6rem', fontWeight: 800, color: 'var(--brand)', background: 'var(--brand-subtle)', padding: '0.05rem 0.4rem', borderRadius: 999 }}>{badgeFor(item.key)}</span>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, StatCard, Badge, Table, Input, Toast, EmptyState, Skeleton, UI_THEMES } from '../../components/ui'
+import { Button, Card, StatCard, Badge, Table, Input, Toast, EmptyState, Skeleton, UI_THEMES, DataTable, toast } from '../../components/ui'
 
 // Live preview of the "Now" foundation — the token layer + component kit rendered
 // in all three themes (focused / command / workspace). The theme is applied to a
@@ -16,16 +16,16 @@ export default function UiKitPreview() {
     </button>
   )
 
-  const taskCols = [
-    { key: 'task', label: 'Task' },
-    { key: 'status', label: 'Status', render: r => <Badge>{r.status}</Badge> },
-    { key: 'size', label: 'Size' },
-  ]
-  const taskRows = [
-    { task: 'Content-health dashboard', status: 'In review', size: 'M' },
-    { task: 'Badges & certificate', status: 'Done', size: 'M' },
-    { task: 'Accessibility pass', status: 'In progress', size: 'M' },
-    { task: 'AI variant drafting', status: 'Blocked', size: 'S' },
+  const STATUSES = ['Backlog', 'In progress', 'In review', 'Done', 'Blocked']
+  const SIZES = ['XS', 'S', 'M', 'L', 'XL']
+  const AREAS = ['dashboard', 'export', 'filter', 'bulk ops', 'inline edit', 'pagination']
+  const [tasks, setTasks] = useState(() => Array.from({ length: 24 }).map((_, i) => ({
+    id: i + 1, task: `Task ${i + 1} — ${AREAS[i % AREAS.length]}`, status: STATUSES[i % STATUSES.length], size: SIZES[i % SIZES.length],
+  })))
+  const taskColumns = [
+    { key: 'task', label: 'Task', sortable: true },
+    { key: 'status', label: 'Status', sortable: true, editable: true, options: STATUSES },
+    { key: 'size', label: 'Size', sortable: true, editable: true, options: SIZES },
   ]
 
   return (
@@ -52,8 +52,24 @@ export default function UiKitPreview() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18, alignItems: 'start' }}>
-          <Card title="Active tasks" actions={<Button variant="ghost">Filters</Button>} bodyless>
-            <Table columns={taskCols} rows={taskRows} rowKey={(r) => r.task} />
+          <Card title="Active tasks (DataTable)" bodyless>
+            <div style={{ padding: '0 1rem 1rem' }}>
+              <DataTable
+                columns={taskColumns}
+                rows={tasks}
+                rowKey={r => r.id}
+                selectable
+                pageSize={20}
+                storageKey="demo-tasks"
+                csv={{ filename: 'tasks' }}
+                filters={[{ key: 'status', label: 'Status', options: STATUSES.map(s => ({ value: s, label: s })) }]}
+                onEdit={(row, key, value) => setTasks(ts => ts.map(t => (t.id === row.id ? { ...t, [key]: value } : t)))}
+                bulkActions={[
+                  { label: 'Mark Done', onRun: (sel, clear) => { setTasks(ts => ts.map(t => (sel.some(s => s.id === t.id) ? { ...t, status: 'Done' } : t))); toast({ tone: 'ok', message: `${sel.length} marked Done` }); clear() } },
+                  { label: 'Archive', onRun: (sel, clear) => { toast({ tone: 'ok', message: `${sel.length} archived (demo)` }); clear() } },
+                ]}
+              />
+            </div>
           </Card>
 
           <div style={{ display: 'grid', gap: 16 }}>

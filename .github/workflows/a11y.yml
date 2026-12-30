@@ -1,0 +1,39 @@
+name: Accessibility Gate
+
+# Automated a11y check (#2788). Runs Lighthouse CI (axe-based) against key routes
+# on every push/PR to main so accessibility regressions fail the build.
+#
+# Scope: this scans the pre-auth entry route ("/", the login screen) because the
+# admin requires a session and CI has no seeded login. The gate still catches
+# shell-level regressions (landmarks, labels, contrast, focusable controls) that
+# live in the shared layout/topbar. Scanning authenticated routes (dashboard,
+# /manage/*) needs a seeded session cookie — tracked as follow-up work.
+#
+# Run locally:  npm run a11y   (needs Chrome installed; uses npx @lhci/cli)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  a11y:
+    runs-on: ubuntu-latest
+    name: Lighthouse accessibility
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Lighthouse accessibility assertion
+        run: npx --yes @lhci/cli@0.14.x autorun

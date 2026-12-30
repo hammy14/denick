@@ -817,11 +817,20 @@ tr:hover .row-hover-actions { opacity: 1; }
 .skeleton-kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--sp-4); margin-bottom: var(--sp-6); }
 .skeleton-kpi { height: 80px; }
 
-/* Focus rings — amber glow on all interactive elements */
-input:focus, select:focus, textarea:focus, button:focus-visible {
+/* Focus rings — amber glow on all interactive elements (#2783).
+   Covers links and custom/ARIA controls (site switcher, pin stars, menu items,
+   tabs) in addition to native form controls, so every keyboard-focusable
+   element shows a consistent ring. :focus-visible keeps it keyboard-only. */
+input:focus, select:focus, textarea:focus,
+button:focus-visible, a:focus-visible, summary:focus-visible,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible, [role="option"]:focus-visible,
+[role="menuitem"]:focus-visible, [role="tab"]:focus-visible,
+[role="listbox"]:focus-visible, [role="link"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--accent-glow);
+  border-radius: 4px;
 }
 
 /* Page transition */
@@ -1006,16 +1015,11 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
 .page-layout-reorder button:disabled { opacity: 0.3; cursor: default; }
 
 @media (max-width: 768px) {
-  .layout-body { flex-direction: column; }
-  .layout-sidebar {
-    width: 100% !important; height: auto; position: static;
-    flex-direction: row; overflow-x: auto; padding: var(--sp-2) var(--sp-2);
-    border-right: none; border-bottom: 1px solid var(--border);
-  }
-  .sidebar-item { border-left: none; border-bottom: 3px solid transparent; padding: var(--sp-2) var(--sp-3); flex-direction: column; gap: var(--sp-1); font-size: var(--text-xs); min-width: 60px; }
-  .sidebar-item-active { border-left-color: transparent; border-bottom-color: var(--brand); }
-  .sidebar-label { font-size: 0.65rem; }
-  .sidebar-collapse-btn { display: none; }
+  /* #2787: the sidebar becomes a fixed drawer on phones (see the ≤640px block).
+     The old "sidebar as a horizontal scroll row" rules were removed here — they
+     set flex-direction:row / overflow-x which leaked into the drawer (the ≤640
+     block doesn't reset them), breaking its vertical layout. Tablets (641–768px)
+     now keep the normal vertical sidebar with its collapse button. */
   .layout-main { padding: var(--sp-4); }
   .page-header { flex-direction: column; gap: var(--sp-4); }
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1349,11 +1353,14 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
   }
   /* Hide username text on very small screens, keep badge */
   .layout-topbar-right span { display: none; }
-  /* Tighten right-side buttons */
+  /* Tighten right-side buttons but keep ~40px touch targets (#2787) */
   .layout-topbar-right { gap: 0.4rem; }
-  .layout-topbar-right button { padding: 0.3rem 0.6rem; font-size: 0.75rem; }
-  /* Hide GlobalSearch center slot — too cramped */
+  .layout-topbar-right button { padding: 0.4rem 0.6rem; font-size: 0.85rem; min-height: 38px; min-width: 38px; }
+  /* Hide GlobalSearch center slot — too cramped (a search button is shown in the
+     topbar-right on mobile instead, see .show-mobile) */
   .layout-topbar > div:nth-child(2) { display: none; }
+  /* Comfortable tap targets for sidebar items in the drawer (#2787) */
+  .layout-sidebar .sidebar-item { min-height: 44px; }
 
   /* ── Sidebar — becomes a fixed drawer ── */
   .layout-sidebar {
@@ -1792,4 +1799,18 @@ input:focus, select:focus, textarea:focus, button:focus-visible {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* Reduced motion (#2785) — honor the OS "reduce motion" setting app-wide.
+   Collapses transitions and non-essential animation (fades, slides, shimmer
+   skeletons, page transitions) to effectively instant, and disables smooth
+   scrolling, without removing final/visible states. global.css is imported in
+   main.jsx so this applies everywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

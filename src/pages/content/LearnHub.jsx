@@ -56,6 +56,9 @@ export default function LearnHub() {
   }
 
   const siteName = id => sites.find(s => s.id === id)?.name || `#${id}`
+  // Inline per-row drift flag (#2779): group drifted variants by base article so
+  // each affected row shows a badge, not just the collapsible summary panel above.
+  const driftByArticle = drift.reduce((m, d) => { (m[d.article_id] = m[d.article_id] || []).push(d.site_id); return m }, {})
   const seg = on => ({ padding: '0.35rem 0.9rem', borderRadius: 6, cursor: 'pointer', fontSize: '0.82rem', border: `1px solid ${on ? 'var(--blue)' : 'var(--border)'}`, background: on ? 'var(--blue)' : 'var(--card)', color: on ? 'white' : 'var(--text)', fontWeight: on ? 700 : 500 })
 
   return (
@@ -119,7 +122,18 @@ export default function LearnHub() {
                 : articles.length === 0 ? <tr><td colSpan={6} style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>No articles. Click “New Article” to start.</td></tr>
                 : articles.map(a => (
                   <tr key={a.id} style={{ borderBottom: '1px solid var(--border)', cursor: 'pointer' }} onClick={() => setEditing(a.id)}>
-                    <td style={{ padding: '0.6rem 0.75rem' }}><div style={{ fontWeight: 600 }}>{a.title}</div><div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{a.slug}</div></td>
+                    <td style={{ padding: '0.6rem 0.75rem' }}>
+                      <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                        {a.title}
+                        {driftByArticle[a.id] && (
+                          <span title={`Variant drift: ${driftByArticle[a.id].map(siteName).join(', ')} out of sync with base — click to reconcile`}
+                            style={{ fontSize: '0.6rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--orange)', background: 'rgba(245,158,11,0.14)', padding: '0.05rem 0.35rem', borderRadius: 999, whiteSpace: 'nowrap' }}>
+                            ⚠️ drift ×{driftByArticle[a.id].length}
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{a.slug}</div>
+                    </td>
                     <td style={{ padding: '0.6rem 0.75rem' }}><span className="badge" style={{ background: 'var(--gray-100)', fontSize: '0.7rem' }}>{a.level}</span></td>
                     <td style={{ padding: '0.6rem 0.75rem' }}><span className="badge" style={{ background: `${STATUS_COLOR[a.status]}22`, color: STATUS_COLOR[a.status], fontWeight: 600 }}>{a.status}</span>{a.publish_at && a.status !== 'published' && <span title="Scheduled" style={{ marginLeft: 4 }}>⏰</span>}</td>
                     <td style={{ padding: '0.6rem 0.75rem', textAlign: 'center' }}>

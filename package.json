@@ -16,7 +16,8 @@
     "server": "npm run validate && node server.js",
     "test": "vitest",
     "test:run": "vitest --run",
-    "test:coverage": "vitest --coverage"
+    "test:coverage": "vitest --coverage",
+    "a11y": "npx --yes @lhci/cli@0.14.x autorun"
   },
   "dependencies": {
     "@tiptap/extension-image": "^3.23.1",

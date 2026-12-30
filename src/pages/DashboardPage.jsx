@@ -8,6 +8,7 @@ import { formatRelative } from '../utils/formatDate'
 import { HealthScoreWidget, VelocityChartWidget, TaskDistributionWidget, BurndownChartWidget } from '../components/AnalyticsWidgets'
 import QuickTaskModal from '../components/QuickTaskModal'
 import ActivityConcurrency from '../components/ActivityConcurrency'
+import ContentHealthWidget from '../components/ContentHealthWidget'
 import { Skeleton, EmptyState } from '../components/ui'
 import { SiteSwitcherIcon } from '../components/SiteIcon'
 import KanbanView from '../components/KanbanView'
@@ -498,6 +499,7 @@ export default function DashboardPage() {
 
       {/* KPI Cards */}
       <ActivityConcurrency />
+      <ContentHealthWidget />
 
       <div className="kpi-grid" style={{ marginBottom: 'var(--sp-6)' }}>
         <div className="kpi-card">
