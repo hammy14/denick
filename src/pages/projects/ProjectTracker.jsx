@@ -7,6 +7,7 @@ import { API_BASE } from '../../config/api'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { useSite } from '../../context/SiteContext'
 import TaskChecklist from '../../components/TaskChecklist'
+import GuidedTour from '../../components/GuidedTour'
 import { SiteIcon, resolveSiteIconSrc } from '../../components/SiteIcon'
 import { ALL_NAV_GROUPS, isGroupVisibleForSite } from '../../config/nav'
 import { selectableIdeas, buildProjectPrompt, canCopyPrompt } from '../../utils/ideaPrompt'
@@ -354,7 +355,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
   return (
     <tr>
       <td colSpan={7} style={{ padding: 0, background: 'var(--gray-50)', borderTop: '2px solid var(--blue)' }}>
-        <div style={{ padding: '1.25rem 1.5rem' }}>
+        <div data-tour="pt-detail" style={{ padding: '1.25rem 1.5rem' }}>
 
           {workTasksGroup && (
             <Portal>
@@ -1154,6 +1155,10 @@ function Projects({ projects: projectsProp, onReload }) {
   const [templates, setTemplates] = useState([])
   const [selectedTemplate, setSelectedTemplate] = useState('')
   const [showAIProject, setShowAIProject] = useState(false)
+  // Guided "Take a Tour" of the Projects tab (#tour). Button-launched; remembers
+  // once seen so the pulse hint only shows to first-timers.
+  const [tourOpen, setTourOpen] = useState(false)
+  const [tourSeen] = useState(() => { try { return localStorage.getItem('pt_projects_tour_seen') === '1' } catch { return false } })
   const [collapsedGroups, setCollapsedGroups] = useState(() => {
     try { return JSON.parse(localStorage.getItem('pt_projects_collapsed')) || { Closed: true } } catch { return { Closed: true } }
   })
@@ -1242,10 +1247,14 @@ function Projects({ projects: projectsProp, onReload }) {
     { key: 'Open', color: 'var(--green)', items: visible.filter(p => OPEN_STATUSES.includes(p.status)) },
     { key: 'Closed', color: 'var(--text-muted)', items: visible.filter(p => !OPEN_STATUSES.includes(p.status)) },
   ]
+  // The tour spotlights one representative row — the first Open project (or the
+  // first visible one). Only that row carries the data-tour anchors (#tour).
+  const firstTourId = (projectGroups.find(g => g.key === 'Open')?.items[0] || visible[0])?.id
 
   function renderProjectRow(p) {
     const isExpanded = expandedId === p.id
     const health = healthData.find(h => h.id === p.id)
+    const tourRow = p.id === firstTourId
     return (
       <React.Fragment key={p.id}>
         <tr
@@ -1253,12 +1262,12 @@ function Projects({ projects: projectsProp, onReload }) {
           style={{ background: isExpanded ? 'rgba(2,113,235,0.06)' : undefined }}
           onClick={() => setExpandedId(isExpanded ? null : p.id)}
         >
-          <td style={{ textAlign: 'center', color: 'var(--blue)', fontSize: '0.75rem', fontWeight: 700 }}>
+          <td data-tour={tourRow ? 'pt-expand' : undefined} style={{ textAlign: 'center', color: 'var(--blue)', fontSize: '0.75rem', fontWeight: 700 }}>
             {isExpanded ? '▼' : '▶'}
           </td>
-          <td className="opp-name" style={{ fontWeight: isExpanded ? 700 : 500 }}><span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginRight: '0.4rem' }}>#{p.id}</span>{p.name}</td>
+          <td className="opp-name" data-tour={tourRow ? 'pt-name' : undefined} style={{ fontWeight: isExpanded ? 700 : 500 }}><span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginRight: '0.4rem' }}>#{p.id}</span>{p.name}</td>
           <td style={{ fontSize: '0.82rem' }}>{(() => { const s = sites.find(s => s.id === p.site_id); return s ? <><SiteIcon siteId={s.id} site={s} size={16} /> {s.name}</> : '—' })()}</td>
-          <td onClick={e => e.stopPropagation()}>
+          <td data-tour={tourRow ? 'pt-status' : undefined} onClick={e => e.stopPropagation()}>
             <select
               value={p.status}
               onChange={e => updateStatus(p, e.target.value)}
@@ -1268,7 +1277,7 @@ function Projects({ projects: projectsProp, onReload }) {
               {['Active','In Progress','On Hold','Completed','Cancelled'].map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </td>
-          <td>
+          <td data-tour={tourRow ? 'pt-health' : undefined}>
             {health ? (
               <div title={`Health: ${health.score}/100 | Stale: ${health.staleTasks} | Velocity: ${health.velocityTrend >= 0 ? '+' : ''}${health.velocityTrend}`} style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                 <div style={{ width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', fontWeight: 800, color: 'white', background: health.score >= 80 ? 'var(--green)' : health.score >= 60 ? 'var(--yellow)' : health.score >= 40 ? 'var(--orange)' : 'var(--red)' }}>
@@ -1279,9 +1288,9 @@ function Projects({ projects: projectsProp, onReload }) {
               <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>—</span>
             )}
           </td>
-          <td><ShirtBadge size={p.shirt_size} /></td>
-          <td>{Number(p.done_count ?? 0)}/{Number(p.task_count ?? 0)}</td>
-          <td onClick={e => e.stopPropagation()}>
+          <td data-tour={tourRow ? 'pt-size' : undefined}><ShirtBadge size={p.shirt_size} /></td>
+          <td data-tour={tourRow ? 'pt-tasks' : undefined}>{Number(p.done_count ?? 0)}/{Number(p.task_count ?? 0)}</td>
+          <td data-tour={tourRow ? 'pt-actions' : undefined} onClick={e => e.stopPropagation()}>
             <div className="row-hover-actions" style={{ opacity: 1 }}>
               <button className="row-hover-btn" onClick={() => setEditing({ ...p })}>Edit</button>
               <button className="row-hover-btn danger" onClick={() => del(p.id)}>Delete</button>
@@ -1304,12 +1313,17 @@ function Projects({ projects: projectsProp, onReload }) {
       <div className="opp-header">
         <h3>📁 Projects</h3>
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <select className="opp-filter" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+          <button onClick={() => setTourOpen(true)} title="Walk through how the Projects tab works"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.4rem 0.8rem', borderRadius: 8, border: `1px solid ${tourSeen ? 'var(--border)' : 'var(--brand)'}`, background: tourSeen ? 'var(--card)' : 'var(--brand-subtle, rgba(27,42,107,0.08))', color: 'var(--brand)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+            🧭 Take a Tour
+            {!tourSeen && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--orange)' }} />}
+          </button>
+          <select className="opp-filter" data-tour="pt-filter" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
             <option value="">All Statuses</option>
             {['Active','In Progress','On Hold','Completed','Cancelled'].map(s => <option key={s}>{s}</option>)}
           </select>
-          <button className="btn-save" onClick={() => setEditing({ ...EMPTY_PROJECT })}>+ New Project</button>
-          <button className="btn-save" style={{ background: 'var(--purple)' }} onClick={() => setShowAIProject(true)}>+ AI Project</button>
+          <button className="btn-save" data-tour="pt-new" onClick={() => setEditing({ ...EMPTY_PROJECT })}>+ New Project</button>
+          <button className="btn-save" data-tour="pt-ai" style={{ background: 'var(--purple)' }} onClick={() => setShowAIProject(true)}>+ AI Project</button>
         </div>
       </div>
 
@@ -1336,7 +1350,7 @@ function Projects({ projects: projectsProp, onReload }) {
             return (
               <React.Fragment key={group.key}>
                 <tr className="pt-group-row" onClick={() => toggleGroup(group.key)} style={{ cursor: 'pointer' }}>
-                  <td colSpan={8} style={{ background: 'var(--gray-50)', borderLeft: `3px solid ${group.color}`, fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', padding: '0.5rem 0.75rem' }}>
+                  <td colSpan={8} data-tour={group.key === 'Open' ? 'pt-group' : undefined} style={{ background: 'var(--gray-50)', borderLeft: `3px solid ${group.color}`, fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', padding: '0.5rem 0.75rem' }}>
                     <span style={{ display: 'inline-block', width: 14, color: group.color }}>{isCollapsed ? '▶' : '▼'}</span>
                     {group.key} <span style={{ fontWeight: 500 }}>({group.items.length})</span>
                   </td>
@@ -1359,6 +1373,92 @@ function Projects({ projects: projectsProp, onReload }) {
           <AIProjectModal sites={sites} activeSite={activeSite} onClose={() => setShowAIProject(false)} />
         </div>
       )}
+
+      <GuidedTour
+        key={tourOpen ? 'tour-on' : 'tour-off'}
+        open={tourOpen}
+        onClose={() => { setTourOpen(false); if (expandedId === firstTourId) setExpandedId(null) }}
+        storageKey="pt_projects_tour_seen"
+        steps={[
+          {
+            title: 'Welcome to Projects',
+            body: 'This tab is the home base for every project on the tracker. Here you create projects, watch their health, drill into tasks, and move them through their lifecycle. This quick tour walks through each part — use Next, or the ← → arrow keys.',
+          },
+          {
+            selector: '[data-tour="pt-new"]',
+            title: 'Create a project',
+            body: 'Start a blank project here. You give it a name, description, site, and status; you can also apply a starter template to pre-fill a set of tasks.',
+          },
+          {
+            selector: '[data-tour="pt-ai"]',
+            title: 'Or let AI draft one',
+            body: 'AI Project turns a short description into a full project with suggested tasks, sizes, and phases — a fast way to go from idea to a worked plan.',
+          },
+          {
+            selector: '[data-tour="pt-filter"]',
+            title: 'Filter by status',
+            body: 'Narrow the list to a single status (Active, In Progress, On Hold, Completed, Cancelled). Leave it on “All Statuses” to see everything.',
+          },
+          {
+            selector: '[data-tour="pt-group"]',
+            title: 'Open vs Closed groups',
+            body: 'Projects are grouped into Open (Active / In Progress / On Hold) and Closed (Completed / Cancelled). Click a group header to collapse or expand it — Closed starts collapsed to keep finished work out of the way.',
+          },
+          ...(firstTourId ? [
+            {
+              selector: '[data-tour="pt-name"]',
+              title: 'Project name & ID',
+              body: 'Each row shows the project’s #ID and name. The ID is how you reference it in #work-tasks and elsewhere.',
+            },
+            {
+              selector: '[data-tour="pt-status"]',
+              title: 'Change status inline',
+              body: 'Flip a project’s status right here without opening it. Moving it to Completed or Cancelled drops it into the Closed group, and you’ll get a confirmation toast.',
+            },
+            {
+              selector: '[data-tour="pt-health"]',
+              title: 'Health score',
+              body: 'An at-a-glance 0–100 score (green → red) blending progress, stale tasks, and recent velocity. Hover it for the breakdown.',
+            },
+            {
+              selector: '[data-tour="pt-size"]',
+              title: 'T-shirt size',
+              body: 'The project’s overall size (XS–XL), rolled up automatically from the sizes of its tasks.',
+            },
+            {
+              selector: '[data-tour="pt-tasks"]',
+              title: 'Task progress',
+              body: 'Done / total tasks for the project — the quickest read on how far along it is.',
+            },
+            {
+              selector: '[data-tour="pt-actions"]',
+              title: 'Edit or delete',
+              body: 'Edit opens the project’s settings; Delete removes it and all its tasks and releases (with a confirm). These don’t expand the row.',
+            },
+            {
+              selector: '[data-tour="pt-expand"]',
+              title: 'Expand a project',
+              body: 'Click anywhere on a row (this caret flips ▶/▼) to open its detail panel. Let’s open one now.',
+              onEnter: () => setExpandedId(firstTourId),
+              enterDelay: 180,
+            },
+            {
+              selector: '[data-tour="pt-detail"]',
+              title: 'The detail panel',
+              body: 'Inside, you get the project’s tasks (grouped by phase, with inline editing), releases, idea bucket, and the ⚡ Work Tasks builder. This is where day-to-day work happens.',
+              onEnter: () => setExpandedId(firstTourId),
+              enterDelay: 180,
+            },
+          ] : [{
+            title: 'Project rows',
+            body: 'There are no projects for the current site yet. Create one with “+ New Project” and each row will show its status, health, size, task progress, and an expandable detail panel with tasks and releases.',
+          }]),
+          {
+            title: 'That’s the tour',
+            body: 'You can reopen this anytime with the 🧭 Take a Tour button in the header. Tip: ⌘K opens the command palette to jump around the admin quickly.',
+          },
+        ]}
+      />
     </div>
   )
 }
