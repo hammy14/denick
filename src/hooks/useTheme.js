@@ -11,12 +11,15 @@ function systemPrefersDark() {
 
 function readMode() {
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(THEME_KEY) : null
-  // Default to following the OS; migrate legacy explicit light/dark values as-is.
+  // Respect a saved choice (light/dark/system). Otherwise default to LIGHT: the
+  // admin is a "Focused Light" design and dark mode isn't audited end-to-end yet,
+  // so new users land on the known-good theme rather than following the OS into
+  // the under-tested dark path. System/dark remain available via the toggle.
   if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
-  return 'system'
+  return 'light'
 }
 
-// useTheme supports three modes (#2781): light, dark, and system (default).
+// useTheme supports three modes (#2781): light, dark, and system.
 // `mode` is the user's preference; `theme` is the resolved light/dark actually
 // applied to <html data-theme>. In system mode we track OS changes live.
 export function useTheme() {

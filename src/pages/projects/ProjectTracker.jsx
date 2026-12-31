@@ -1314,7 +1314,7 @@ function Projects({ projects: projectsProp, onReload }) {
         <h3>📁 Projects</h3>
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <button onClick={() => setTourOpen(true)} title="Walk through how the Projects tab works"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.4rem 0.8rem', borderRadius: 8, border: `1px solid ${tourSeen ? 'var(--border)' : 'var(--brand)'}`, background: tourSeen ? 'var(--card)' : 'var(--brand-subtle, rgba(27,42,107,0.08))', color: 'var(--brand)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0.4rem 0.8rem', borderRadius: 8, border: `1px solid ${tourSeen ? 'var(--border)' : 'var(--brand)'}`, background: tourSeen ? 'var(--card)' : 'var(--brand-subtle, rgba(27,42,107,0.08))', color: 'var(--text)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}>
             🧭 Take a Tour
             {!tourSeen && <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--orange)' }} />}
           </button>

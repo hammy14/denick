@@ -184,20 +184,23 @@ h4 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: var(--text-md);  f
   position: sticky; top: 0; z-index: 50;
   display: flex; justify-content: space-between; align-items: center;
   padding: 0 var(--sp-6); height: 56px;
-  background: #1b2a6b;
-  border-bottom: 1px solid rgba(27,42,107,0.15);
-  box-shadow: 0 2px 20px rgba(0,0,0,0.3);
-  color: white;
+  /* The topbar background is a light surface (admin-theme forces white in light,
+     a dark surface in dark mode), so its text/controls use theme tokens — not the
+     white-on-navy they used to assume, which went invisible on the white bar. */
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
 }
 
 /* Sidebar collapse toggle */
 .sidebar-collapse-btn {
-  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15);
-  color: white; width: 28px; height: 28px; border-radius: 6px;
+  background: var(--gray-100); border: 1px solid var(--border);
+  color: var(--text); width: 28px; height: 28px; border-radius: 6px;
   cursor: pointer; font-size: 0.6rem; display: flex; align-items: center; justify-content: center;
   transition: background 0.2s; flex-shrink: 0;
 }
-.sidebar-collapse-btn:hover { background: rgba(255,255,255,0.2); }
+.sidebar-collapse-btn:hover { background: var(--gray-200); }
 
 /* Body: sidebar + main side by side */
 .layout-body { display: flex; flex: 1; overflow: hidden; min-height: calc(100vh - 56px); }
@@ -271,13 +274,16 @@ h4 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: var(--text-md);  f
   color: var(--white);
 }
 .layout-topbar-right { display: flex; align-items: center; gap: 0.75rem; font-size: 0.85rem; }
-.layout-topbar-right span { opacity: 0.8; color: #94a3b8; }
+.layout-topbar-right span { color: var(--text-muted); }
+/* Theme-token colors so topbar controls are legible on the light topbar (and in
+   dark mode). These used near-white text built for the old navy topbar, which
+   went invisible once the bar became a light surface. */
 .layout-topbar-right button {
-  background: rgba(27,42,107,0.1); border: 1px solid rgba(27,42,107,0.25);
-  color: #e2e8f0; padding: 0.35rem 0.85rem; border-radius: var(--radius);
+  background: var(--brand-subtle); border: 1px solid var(--border);
+  color: var(--text); padding: 0.35rem 0.85rem; border-radius: var(--radius);
   cursor: pointer; font-size: 0.8rem; transition: all 0.2s;
 }
-.layout-topbar-right button:hover { background: rgba(27,42,107,0.2); border-color: var(--brand); }
+.layout-topbar-right button:hover { background: var(--brand-subtle); border-color: var(--brand); }
 .theme-toggle { background: none !important; border: none !important; font-size: 1.1rem !important; padding: 0.25rem !important; cursor: pointer; line-height: 1; }
 
 
@@ -1775,10 +1781,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible,
 .topbar-user .badge-role { background: var(--brand-subtle); color: var(--brand); text-transform: capitalize; }
 .topbar-signout {
   font-size: var(--text-sm); background: none; border: 1px solid var(--border);
-  border-radius: var(--radius); padding: var(--sp-1) var(--sp-3); cursor: pointer; color: var(--text-muted);
+  border-radius: var(--radius); padding: var(--sp-1) var(--sp-3); cursor: pointer; color: var(--text);
   transition: all 0.2s;
 }
-.topbar-signout:hover { border-color: var(--brand); color: var(--brand); }
+.topbar-signout:hover { border-color: var(--brand); background: var(--brand-subtle); }
 
 /* Access-required gate */
 .access-gate { padding: var(--sp-12); text-align: center; }

@@ -4,7 +4,7 @@ import { useSite } from '../context/SiteContext'
 import { useTheme } from '../hooks/useTheme'
 import DenickLogo, { DenickIcon } from './DenickLogo'
 import CommandPalette from './CommandPalette'
-import { useUiTheme, UI_THEMES, ToastHost, Icon, navIconName } from './ui'
+import { useUiTheme, ToastHost, Icon, navIconName } from './ui'
 import KeyboardShortcuts from './KeyboardShortcuts'
 import { authFetch } from '../context/AuthContext'
 import { API_BASE } from '../config/api'
@@ -206,10 +206,11 @@ export default function DenickLayout({ topbarRight, children }) {
   const [collapsedSections, setCollapsedSections] = useState(loadCollapsedSections)
   const { sites, activeSite, setActiveSite } = useSite()
   const { theme, mode, toggleTheme } = useTheme()
-  // UI design theme (Focused Light default) — applies data-ui on <html>. The
-  // ui-kit tokens are namespaced (--ui-*/.ui-*), so this doesn't restyle legacy
-  // pages until they adopt the kit (#2756).
-  const { ui, setUi } = useUiTheme()
+  // Apply the stored UI-kit theme (data-ui on <html>) for kit components. The
+  // in-topbar picker was removed because its focused/command/workspace options
+  // only restyle the namespaced .ui-* kit, so on legacy pages it looked broken
+  // (no visible effect). Light/dark is the single theme control in the topbar.
+  useUiTheme()
 
   // Density preference (#2780) — comfortable (default) vs compact. Persisted and
   // applied as data-density on <html>, which drives --ui-density in ui-kit.css.
@@ -312,9 +313,6 @@ export default function DenickLayout({ topbarRight, children }) {
             onClick={() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
             style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }}>🔍</button>
           <QuickCreate />
-          <select value={ui} onChange={e => setUi(e.target.value)} className="hide-mobile" aria-label="UI theme" title="UI theme" style={{ fontSize: '0.72rem', padding: '0.3rem 0.4rem', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--card)', color: 'var(--text)', cursor: 'pointer' }}>
-            {UI_THEMES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
           <button onClick={toggleDensity} className="hide-mobile" aria-pressed={density === 'compact'} style={{ background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '0.3rem 0.5rem', cursor: 'pointer', fontSize: '0.9rem', lineHeight: 1 }} aria-label={density === 'compact' ? 'Switch to comfortable density' : 'Switch to compact density'} title={density === 'compact' ? 'Comfortable density' : 'Compact density'}>
             {density === 'compact' ? '▦' : '▤'}
           </button>
