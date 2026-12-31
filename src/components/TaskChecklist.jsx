@@ -28,6 +28,12 @@ export default function TaskChecklist({ checklist = [], onChange }) {
         ☑️ Checklist {items.length > 0 && <span>({doneCount}/{items.length})</span>}
       </div>
 
+      {items.length === 0 && (
+        <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '0 0 0.5rem', lineHeight: 1.4 }}>
+          Break this task into subtasks — add checkable items below. Progress shows as a done/total count on the task row.
+        </p>
+      )}
+
       {items.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', marginBottom: '0.5rem' }}>
           {items.map((item, idx) => (

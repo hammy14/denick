@@ -572,6 +572,13 @@ export default function projectTrackerRoutes(pools) {
         params
       )
 
+      // Tasks completed in the PRIOR window (last week), so the Last Week KPI can
+      // drill down to its rows, not just show a count (#2815).
+      const [completedLastWeek] = await pt().query(
+        `SELECT t.id, t.title, t.status, t.shirt_size, t.project_id, t.updated_at FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL ${days * 2} DAY) AND t.updated_at < DATE_SUB(NOW(), INTERVAL ${days} DAY) ORDER BY t.updated_at DESC`,
+        params
+      )
+
       // Velocity comparison (this week vs last week)
       const [thisWeek] = await pt().query(
         `SELECT COUNT(*) as cnt FROM tasks t ${siteJoin} ${site_id ? 'WHERE p.site_id = ? AND' : 'WHERE'} t.status = 'Done' AND t.updated_at >= DATE_SUB(NOW(), INTERVAL ${days} DAY)`,
@@ -584,6 +591,7 @@ export default function projectTrackerRoutes(pools) {
 
       res.json({
         completed,
+        completedLastWeek,
         created,
         progressed,
         ideas,

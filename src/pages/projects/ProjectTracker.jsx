@@ -62,6 +62,9 @@ const EMPTY_PROJECT = { id: null, name: '', description: '', status: 'Active', s
 const EMPTY_RELEASE = { id: null, project_id: '', version: '', name: '', description: '', release_date: '', status: 'Planning', release_notes: '' }
 const EMPTY_TASK = { id: null, project_id: '', release_id: '', title: '', description: '', plan: '', done: '', type: 'Enhancement', status: 'Idea', priority: 'Medium', shirt_size: 'S', assignee: 'Eric', est_hours: '', actual_hours: '', model: 'Auto', phase: '' }
 
+// Shared label style for the task-editor fields (#2805) — matches the Plan/Done labels.
+const FIELD_LABEL = { display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.2rem' }
+
 function useApi(url) {
   const [data, setData] = useState([])
   const urlRef = useRef(url)
@@ -105,6 +108,10 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
   const [sortColumn, setSortColumn] = useState(null)
   const [sortDirection, setSortDirection] = useState('asc')
   const [collapsedGroups, setCollapsedGroups] = useState(new Set())
+  // Phase groups auto-collapsed once because they're 100% done (#2808). Tracked in
+  // a ref so a group is only auto-collapsed the first time it becomes complete —
+  // a later manual expand is never undone.
+  const autoCollapsedRef = useRef(new Set())
   const [groupBy, setGroupBy] = useState('phase')
   const [workTasksGroup, setWorkTasksGroup] = useState(null)
   const showToast = useToast()
@@ -268,6 +275,24 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
       tasks: filteredTasks.filter(t => toPhase(t) === ph),
     }))
   }
+
+  // Default-collapse any phase group that is 100% complete (#2808). Keyed on a
+  // stable string of completed-group keys so the effect is a no-op unless the
+  // set of completed phases changes; the ref guard collapses each only once.
+  const completedPhaseKey = groupBy === 'phase'
+    ? groupedTasks.filter(g => g.tasks.length > 0 && g.tasks.every(t => t.status === 'Done')).map(g => g.key).join(',')
+    : ''
+  useEffect(() => {
+    if (!completedPhaseKey) return
+    setCollapsedGroups(prev => {
+      let changed = false
+      const next = new Set(prev)
+      for (const k of completedPhaseKey.split(',')) {
+        if (!autoCollapsedRef.current.has(k)) { next.add(k); autoCollapsedRef.current.add(k); changed = true }
+      }
+      return changed ? next : prev
+    })
+  }, [completedPhaseKey])
 
   // Sort tasks within each group
   const sortedGroupedTasks = groupedTasks.map(group => ({
@@ -514,7 +539,7 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
             )}
             <label style={{ fontSize: '0.7rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               Group by
-              <select value={groupBy} onChange={e => { setGroupBy(e.target.value); setCollapsedGroups(new Set()) }}
+              <select value={groupBy} onChange={e => { setGroupBy(e.target.value); setCollapsedGroups(new Set()); autoCollapsedRef.current = new Set() }}
                 style={{ fontSize: '0.75rem', padding: '0.2rem 0.5rem', border: '1px solid var(--gray-200)', borderRadius: 4, background: 'var(--card)', color: 'var(--text)', cursor: 'pointer', fontWeight: 600 }}>
                 <option value="phase">Phase</option>
                 <option value="status">Status</option>
@@ -554,6 +579,18 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                           <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: collapsedGroups.has(group.key) ? 'rotate(-90deg)' : 'rotate(0deg)', display: 'inline-block' }}>▼</span>
                           <span style={{ fontSize: '0.75rem', fontWeight: 700, color: group.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{group.label}</span>
                           <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 500 }}>({group.tasks.length})</span>
+                          {/* Per-status breakdown when grouped by phase (#2807): In Progress / In Review / Done,
+                              each in its status color. Only shown when non-zero to avoid clutter. */}
+                          {groupBy === 'phase' && ['In Progress', 'In Review', 'Done'].map(s => {
+                            const n = group.tasks.filter(t => t.status === s).length
+                            if (!n) return null
+                            return (
+                              <span key={s} title={`${n} ${s}`}
+                                style={{ fontSize: '0.64rem', fontWeight: 700, color: STATUS_COLORS[s], background: `${STATUS_COLORS[s]}1e`, padding: '0.05rem 0.4rem', borderRadius: 999 }}>
+                                {n} {s}
+                              </span>
+                            )
+                          })}
                           <button
                             onClick={e => { e.stopPropagation(); setWorkTasksGroup(group) }}
                             title="Build a #work-tasks prompt for these tasks"
@@ -630,47 +667,61 @@ function ProjectDetail({ project: initialProject, onRefresh, onClose }) {
                   {editingTask?.id === t.id && (
                     <tr>
                       <td colSpan={12} style={{ padding: 0, background: 'var(--gray-50)', borderBottom: '2px solid var(--blue)' }}>
-                        <div style={{ padding: '0.75rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: 700 }}>
+                        <div style={{ padding: '0.75rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem', maxWidth: 960 }}>
                           <input placeholder="Task title *" value={editingTask.title}
                             onChange={e => setEditingTask(t => ({ ...t, title: e.target.value }))}
                             style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
                           />
                           {/* Status, priority, size, assignee, model & est. hours are edited inline on the task row — not repeated here */}
+                          {/* Each control is labeled so it's clear what it is (#2805). */}
                           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem' }}>
-                            <select className="opp-filter" style={{ width: '100%' }}
-                              value={editingTask.type}
-                              onChange={e => setEditingTask(t => ({ ...t, type: e.target.value }))}>
-                              {['Enhancement','Bug','Change Request','Chore','Spike'].map(o => <option key={o}>{o}</option>)}
-                            </select>
-                            <input type="number" min="1" max="10" placeholder="Phase" value={editingTask.phase ?? ''}
-                              onChange={e => setEditingTask(t => ({ ...t, phase: e.target.value ? parseInt(e.target.value) : null }))}
-                              style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
-                            />
-                            <input type="number" step="0.5" min="0" placeholder="Actual Hours" value={editingTask.actual_hours ?? ''}
-                              onChange={e => setEditingTask(t => ({ ...t, actual_hours: e.target.value }))}
-                              style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
-                            />
-                            <input type="number" min="1" placeholder="Move to Project #" value={editingTask.project_id ?? ''}
-                              onChange={e => setEditingTask(t => ({ ...t, project_id: e.target.value ? parseInt(e.target.value) : null }))}
-                              style={{ padding: '0.4rem 0.6rem', border: '2px solid var(--orange)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--orange)', fontWeight: 600 }}
-                              title="Enter project number to move this task to a different project"
-                            />
+                            <div>
+                              <label style={FIELD_LABEL}>Type</label>
+                              <select className="opp-filter" style={{ width: '100%' }}
+                                value={editingTask.type}
+                                onChange={e => setEditingTask(t => ({ ...t, type: e.target.value }))}>
+                                {['Enhancement','Bug','Change Request','Chore','Spike'].map(o => <option key={o}>{o}</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <label style={FIELD_LABEL}>Phase</label>
+                              <input type="number" min="1" max="10" placeholder="Phase" value={editingTask.phase ?? ''}
+                                onChange={e => setEditingTask(t => ({ ...t, phase: e.target.value ? parseInt(e.target.value) : null }))}
+                                style={{ width: '100%', boxSizing: 'border-box', padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={FIELD_LABEL}>Actual Hours</label>
+                              <input type="number" step="0.5" min="0" placeholder="Actual Hours" value={editingTask.actual_hours ?? ''}
+                                onChange={e => setEditingTask(t => ({ ...t, actual_hours: e.target.value }))}
+                                style={{ width: '100%', boxSizing: 'border-box', padding: '0.4rem 0.6rem', border: '1px solid var(--gray-200)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--text)' }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ ...FIELD_LABEL, color: 'var(--orange)' }}>Move to Project #</label>
+                              <input type="number" min="1" placeholder="Move to Project #" value={editingTask.project_id ?? ''}
+                                onChange={e => setEditingTask(t => ({ ...t, project_id: e.target.value ? parseInt(e.target.value) : null }))}
+                                style={{ width: '100%', boxSizing: 'border-box', padding: '0.4rem 0.6rem', border: '2px solid var(--orange)', borderRadius: 'var(--radius)', fontSize: '0.85rem', background: 'var(--card)', color: 'var(--orange)', fontWeight: 600 }}
+                                title="Enter project number to move this task to a different project"
+                              />
+                            </div>
                           </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                          {/* Plan then Done stacked (#2806) — each spans the full (now wider) form width. */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                             <div>
                               <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.2rem' }}>📋 Plan</label>
-                              <textarea rows={3} placeholder="What needs to be done..."
+                              <textarea rows={5} placeholder="What needs to be done..."
                                 value={editingTask.plan ?? ''}
                                 onChange={e => setEditingTask(t => ({ ...t, plan: e.target.value }))}
-                                style={{ width: '100%', padding: '0.4rem 0.6rem', border: '1px solid var(--blue)', borderRadius: 'var(--radius)', fontSize: '0.82rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical' }}
+                                style={{ width: '100%', boxSizing: 'border-box', padding: '0.4rem 0.6rem', border: '1px solid var(--blue)', borderRadius: 'var(--radius)', fontSize: '0.82rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical' }}
                               />
                             </div>
                             <div>
                               <label style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: 'var(--green)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '0.2rem' }}>✅ Done</label>
-                              <textarea rows={3} placeholder="What was actually implemented..."
+                              <textarea rows={5} placeholder="What was actually implemented..."
                                 value={editingTask.done ?? ''}
                                 onChange={e => setEditingTask(t => ({ ...t, done: e.target.value }))}
-                                style={{ width: '100%', padding: '0.4rem 0.6rem', border: '1px solid var(--green)', borderRadius: 'var(--radius)', fontSize: '0.82rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical' }}
+                                style={{ width: '100%', boxSizing: 'border-box', padding: '0.4rem 0.6rem', border: '1px solid var(--green)', borderRadius: 'var(--radius)', fontSize: '0.82rem', background: 'var(--card)', color: 'var(--text)', fontFamily: 'inherit', resize: 'vertical' }}
                               />
                             </div>
                           </div>
@@ -1093,8 +1144,8 @@ function ProjectModal({ editing, setEditing, save, templates = [], selectedTempl
 // ── Projects ──────────────────────────────────────────────────────────────────
 function Projects({ projects: projectsProp, onReload }) {
   const { sites, activeSite } = useSite()
+  const showToast = useToast()
   const [projects, reload] = projectsProp ? [projectsProp, () => {}] : useApi(`${API}/projects`)
-  const [releases] = useApi(`${API}/releases`)
   const [healthData, setHealthData] = useState([])
   const [editing, setEditing] = useState(null)
   const [expandedId, setExpandedId] = useState(null)
@@ -1166,10 +1217,22 @@ function Projects({ projects: projectsProp, onReload }) {
     if (expandedId === id) setExpandedId(null)
   }
   // Inline status change from a collapsed row (PUT requires the full project body).
+  // Bug fix (#2810): this used to call the local `reload`, which is a no-op when
+  // the list is driven by the `projects` prop (the normal case) — so the write
+  // succeeded server-side but the UI never refreshed and it looked like nothing
+  // happened. Use reloadAll() so the parent refetches. Also toast, since moving a
+  // project to Completed/Cancelled drops it into the collapsed "Closed" group.
   async function updateStatus(p, status) {
     if (status === p.status) return
-    await authFetch(`${API}/projects/${p.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...p, status }) })
-    reload()
+    try {
+      const res = await authFetch(`${API}/projects/${p.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...p, status }) })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error || `HTTP ${res.status}`)
+      reloadAll()
+      const closed = status === 'Completed' || status === 'Cancelled'
+      showToast(closed ? `"${p.name}" → ${status} (moved to Closed)` : `"${p.name}" → ${status}`, 'success')
+    } catch (err) {
+      showToast(`Couldn't update status: ${err.message}`, 'error')
+    }
   }
 
   // Group projects into Open (Active/In Progress/On Hold) and Closed
@@ -1182,7 +1245,6 @@ function Projects({ projects: projectsProp, onReload }) {
 
   function renderProjectRow(p) {
     const isExpanded = expandedId === p.id
-    const latestRelease = (Array.isArray(releases) ? releases : []).filter(r => r.project_id === p.id).sort((a, b) => b.id - a.id)[0]
     const health = healthData.find(h => h.id === p.id)
     return (
       <React.Fragment key={p.id}>
@@ -1219,11 +1281,6 @@ function Projects({ projects: projectsProp, onReload }) {
           </td>
           <td><ShirtBadge size={p.shirt_size} /></td>
           <td>{Number(p.done_count ?? 0)}/{Number(p.task_count ?? 0)}</td>
-          <td>
-            {latestRelease
-              ? <span style={{ fontSize: '0.8rem' }}><span style={{ color: 'var(--brand)', fontWeight: 600 }}>{latestRelease.version}</span> <StatusBadge status={latestRelease.status} /></span>
-              : <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>—</span>}
-          </td>
           <td onClick={e => e.stopPropagation()}>
             <div className="row-hover-actions" style={{ opacity: 1 }}>
               <button className="row-hover-btn" onClick={() => setEditing({ ...p })}>Edit</button>
@@ -1266,13 +1323,12 @@ function Projects({ projects: projectsProp, onReload }) {
             <th>Health</th>
             <th>Size</th>
             <th>Tasks</th>
-            <th>Latest Release</th>
             <th>Actions</th>
           </tr>
         </thead>
         <tbody>
           {visible.length === 0 && (
-            <tr><td colSpan={9} className="opp-empty">No projects found.</td></tr>
+            <tr><td colSpan={8} className="opp-empty">No projects found.</td></tr>
           )}
           {projectGroups.map(group => {
             if (!group.items.length) return null
@@ -1280,7 +1336,7 @@ function Projects({ projects: projectsProp, onReload }) {
             return (
               <React.Fragment key={group.key}>
                 <tr className="pt-group-row" onClick={() => toggleGroup(group.key)} style={{ cursor: 'pointer' }}>
-                  <td colSpan={9} style={{ background: 'var(--gray-50)', borderLeft: `3px solid ${group.color}`, fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', padding: '0.5rem 0.75rem' }}>
+                  <td colSpan={8} style={{ background: 'var(--gray-50)', borderLeft: `3px solid ${group.color}`, fontWeight: 700, fontSize: '0.75rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)', padding: '0.5rem 0.75rem' }}>
                     <span style={{ display: 'inline-block', width: 14, color: group.color }}>{isCollapsed ? '▶' : '▼'}</span>
                     {group.key} <span style={{ fontWeight: 500 }}>({group.items.length})</span>
                   </td>
@@ -2610,8 +2666,12 @@ function Analysis({ siteParam = '' }) {
         {[
           { label: 'Total Projects', value: (activeData.projectStats || []).reduce((s, r) => s + Number(r.cnt), 0), accent: 'var(--blue)' },
           { label: 'Total Tasks',    value: (activeData.tasksByStatus || []).reduce((s, r) => s + Number(r.cnt), 0), accent: 'var(--purple)' },
-          { label: 'Done',           value: (activeData.tasksByStatus || []).find(r => r.status === 'Done')?.cnt ?? 0, accent: 'var(--green)' },
-          { label: 'Total Releases', value: (activeData.releaseStats || []).reduce((s, r) => s + Number(r.releases), 0), accent: 'var(--orange)' },
+          { label: 'Done (tasks completed)', value: (activeData.tasksByStatus || []).find(r => r.status === 'Done')?.cnt ?? 0, accent: 'var(--green)' },
+          // Human-estimate vs AI-actual hours, over Done+timed tasks (#2814). Data
+          // from /pt/analysis hours.*; shows a dash when nothing is timed yet.
+          { label: 'Human Estimate', value: activeData.hours?.totalEst ? `${activeData.hours.totalEst}h` : '—', accent: 'var(--blue)' },
+          { label: 'AI Actual',      value: activeData.hours?.totalActual ? `${activeData.hours.totalActual}h` : '—', accent: 'var(--green)' },
+          { label: 'AI vs Human',    value: activeData.hours?.ratio != null ? `${Math.round(activeData.hours.ratio * 100)}%` : '—', accent: 'var(--orange)' },
         ].map(k => (
           <div key={k.label} className="kpi-card">
             <div className="kpi-accent" style={{ background: k.accent }} />
@@ -2688,23 +2748,56 @@ function Analysis({ siteParam = '' }) {
       {(activeData.velocity || []).length > 0 && (
         <div className="opp-section">
           <div className="opp-header"><h3>📈 Velocity (Tasks Completed / Week)</h3></div>
-          <div style={{ padding: '1rem 1.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.35rem', height: 120 }}>
-              {(activeData.velocity || []).map((w, i) => {
-                const max = Math.max(...(activeData.velocity || []).map(v => Number(v.cnt)), 1)
-                const pct = (Number(w.cnt) / max) * 100
-                const weekStr = String(w.yw)
-                const weekNum = weekStr.slice(-2)
-                return (
-                  <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.25rem' }}>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text)' }}>{w.cnt}</span>
-                    <div style={{ width: '100%', height: `${pct}%`, minHeight: 4, background: 'var(--green)', borderRadius: '4px 4px 0 0', transition: 'height 0.4s ease' }} />
-                    <span style={{ fontSize: '0.6rem', color: 'var(--text-muted)' }}>W{weekNum}</span>
+          {/* Zero-filled 12-week series with a mean line + per-bar tooltips (#2816).
+              The backend only returns weeks that had completions, so sparse data
+              used to collapse into a flat row; filling the gaps and overlaying the
+              average makes the trend readable. */}
+          {(() => {
+            const raw = activeData.velocity || []
+            const byYw = new Map(raw.map(v => [String(v.yw), Number(v.cnt)]))
+            // ISO year-week to match MySQL YEARWEEK(date, 1), plus the week's Monday.
+            const isoWeek = (d) => {
+              const dt = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+              const day = (dt.getUTCDay() + 6) % 7
+              dt.setUTCDate(dt.getUTCDate() - day + 3) // Thursday decides the ISO year
+              const firstThu = new Date(Date.UTC(dt.getUTCFullYear(), 0, 4))
+              const ftDay = (firstThu.getUTCDay() + 6) % 7
+              firstThu.setUTCDate(firstThu.getUTCDate() - ftDay + 3)
+              const week = 1 + Math.round((dt - firstThu) / (7 * 864e5))
+              return dt.getUTCFullYear() * 100 + week
+            }
+            const mondayOf = (d) => { const x = new Date(d); const day = (x.getDay() + 6) % 7; x.setDate(x.getDate() - day); x.setHours(0, 0, 0, 0); return x }
+            const WEEKS = 12
+            const base = mondayOf(new Date())
+            const series = Array.from({ length: WEEKS }, (_, i) => {
+              const start = new Date(base); start.setDate(start.getDate() - 7 * (WEEKS - 1 - i))
+              const end = new Date(start); end.setDate(end.getDate() + 6)
+              const yw = isoWeek(start)
+              return { yw, cnt: byYw.get(String(yw)) || 0, start, end }
+            })
+            const max = Math.max(...series.map(s => s.cnt), 1)
+            const avg = series.reduce((a, s) => a + s.cnt, 0) / series.length
+            const fmt = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+            return (
+              <div style={{ padding: '1rem 1.5rem' }}>
+                <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-end', gap: '0.35rem', height: 120 }}>
+                  {/* Mean line across the plot */}
+                  <div title={`Average ${avg.toFixed(1)} tasks/week`} style={{ position: 'absolute', left: 0, right: 0, bottom: `${(avg / max) * 100}%`, borderTop: '2px dashed var(--orange)', pointerEvents: 'none', zIndex: 1 }}>
+                    <span style={{ position: 'absolute', right: 0, top: -14, fontSize: '0.6rem', fontWeight: 700, color: 'var(--orange)', background: 'var(--card)', padding: '0 3px' }}>avg {avg.toFixed(1)}</span>
                   </div>
-                )
-              })}
-            </div>
-          </div>
+                  {series.map((w, i) => (
+                    <div key={i} title={`${fmt(w.start)}–${fmt(w.end)}: ${w.cnt} task${w.cnt === 1 ? '' : 's'} completed`}
+                      style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.25rem', cursor: 'default' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 700, color: w.cnt ? 'var(--text)' : 'var(--text-muted)' }}>{w.cnt}</span>
+                      <div style={{ width: '100%', height: `${(w.cnt / max) * 100}%`, minHeight: 2, background: w.cnt ? 'var(--green)' : 'var(--gray-200)', borderRadius: '4px 4px 0 0', transition: 'height 0.4s ease' }} />
+                      <span style={{ fontSize: '0.58rem', color: 'var(--text-muted)' }}>{fmt(w.start)}</span>
+                    </div>
+                  ))}
+                </div>
+                <p style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: '0.75rem' }}>Last {WEEKS} weeks · tasks completed per week · dashed line = {avg.toFixed(1)}/wk average. Hover a bar for its date range.</p>
+              </div>
+            )
+          })()}
         </div>
       )}
 
@@ -2742,6 +2835,7 @@ function WeeklyDigest({ siteParam }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [days, setDays] = useState(7)
+  const [openKpi, setOpenKpi] = useState(null) // which digest KPI's detail is expanded (#2815)
 
   useEffect(() => {
     let cancelled = false
@@ -2780,39 +2874,78 @@ function WeeklyDigest({ siteParam }) {
       <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>Summary of the last {data.days || days} days{loading ? ' …' : ''}</p>
 
       {/* Velocity KPIs */}
-      <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
-        {[
-          { label: 'Completed', value: data.velocity.thisWeek, color: 'var(--green)', sub: 'tasks this week' },
-          { label: 'Last Week', value: data.velocity.lastWeek, color: 'var(--blue)', sub: 'tasks' },
-          { label: 'Trend', value: `${velocityChange >= 0 ? '+' : ''}${velocityChange}`, color: velocityChange >= 0 ? 'var(--green)' : 'var(--red)', sub: velocityPct ? `${velocityPct >= 0 ? '+' : ''}${velocityPct}%` : 'same' },
-          { label: 'Created', value: data.created.length, color: 'var(--blue)', sub: 'new tasks' },
-          { label: 'Ideas', value: data.ideas.length, color: 'var(--purple)', sub: 'added' },
-        ].map(k => (
-          <div key={k.label} style={{ background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', padding: '0.75rem 1rem', textAlign: 'center', minWidth: 90 }}>
-            <div style={{ fontSize: '1.4rem', fontWeight: 800, color: k.color }}>{k.value}</div>
-            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{k.label}</div>
-            <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{k.sub}</div>
+      {/* Clickable KPIs (#2815): each count KPI toggles its row list below; Trend
+          toggles a this-week-vs-last-week comparison. All collapsed by default. */}
+      {(() => {
+        const KPIS = [
+          { key: 'completed', label: 'Completed', value: data.velocity.thisWeek, color: 'var(--green)', sub: 'tasks this week', rows: data.completed, kind: 'shirt' },
+          { key: 'lastweek', label: 'Last Week', value: data.velocity.lastWeek, color: 'var(--blue)', sub: 'tasks', rows: data.completedLastWeek || [], kind: 'shirt' },
+          { key: 'trend', label: 'Trend', value: `${velocityChange >= 0 ? '+' : ''}${velocityChange}`, color: velocityChange >= 0 ? 'var(--green)' : 'var(--red)', sub: velocityPct ? `${velocityPct >= 0 ? '+' : ''}${velocityPct}%` : 'same', kind: 'trend' },
+          { key: 'created', label: 'Created', value: data.created.length, color: 'var(--blue)', sub: 'new tasks', rows: data.created, kind: 'status' },
+          { key: 'ideas', label: 'Ideas', value: data.ideas.length, color: 'var(--purple)', sub: 'added', rows: data.ideas, kind: 'plain' },
+        ]
+        const active = KPIS.find(k => k.key === openKpi)
+        const TaskRow = ({ t, right }) => (
+          <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 4, fontSize: '0.82rem' }}>
+            <span style={{ color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '0.72rem' }}>#{t.id}</span>
+            <span style={{ flex: 1 }}>{t.title}</span>
+            {right}
           </div>
-        ))}
-      </div>
+        )
+        return (
+          <>
+            <div style={{ display: 'flex', gap: '1rem', marginBottom: active ? '0.75rem' : '1.5rem', flexWrap: 'wrap' }}>
+              {KPIS.map(k => {
+                const isOpen = openKpi === k.key
+                return (
+                  <button key={k.key} type="button" onClick={() => setOpenKpi(o => o === k.key ? null : k.key)}
+                    aria-expanded={isOpen}
+                    title={k.kind === 'trend' ? 'Show this week vs last week' : 'Show rows'}
+                    style={{ background: isOpen ? `${k.color}14` : 'var(--card)', border: `1px solid ${isOpen ? k.color : 'var(--border)'}`, borderRadius: 'var(--radius)', padding: '0.75rem 1rem', textAlign: 'center', minWidth: 96, cursor: 'pointer' }}>
+                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: k.color }}>{k.value}</div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{k.label} <span aria-hidden="true" style={{ fontSize: '0.6rem' }}>{isOpen ? '▲' : '▼'}</span></div>
+                    <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>{k.sub}</div>
+                  </button>
+                )
+              })}
+            </div>
 
-      {/* Completed tasks */}
-      {data.completed.length > 0 && (
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--green)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>✅ Completed ({data.completed.length})</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            {data.completed.map(t => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 4, fontSize: '0.82rem' }}>
-                <span style={{ color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '0.72rem' }}>#{t.id}</span>
-                <span style={{ flex: 1 }}>{t.title}</span>
-                <ShirtBadge size={t.shirt_size} />
+            {/* Expanded detail for the open KPI */}
+            {active && (
+              <div style={{ marginBottom: '1.5rem', border: `1px solid ${active.color}44`, borderRadius: 'var(--radius)', padding: '0.75rem', background: `${active.color}08` }}>
+                {active.kind === 'trend' ? (
+                  <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-end', padding: '0.5rem 0.25rem' }}>
+                    {[{ l: 'This week', v: data.velocity.thisWeek, c: 'var(--green)' }, { l: 'Last week', v: data.velocity.lastWeek, c: 'var(--blue)' }].map(b => {
+                      const max = Math.max(data.velocity.thisWeek, data.velocity.lastWeek, 1)
+                      return (
+                        <div key={b.l} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.3rem', minWidth: 80 }}>
+                          <span style={{ fontWeight: 800, color: b.c }}>{b.v}</span>
+                          <div style={{ width: 48, height: Math.round((b.v / max) * 80) + 4, background: b.c, borderRadius: '4px 4px 0 0' }} />
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{b.l}</span>
+                        </div>
+                      )
+                    })}
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                      Change: <strong style={{ color: velocityChange >= 0 ? 'var(--green)' : 'var(--red)' }}>{velocityChange >= 0 ? '+' : ''}{velocityChange}</strong>{velocityPct ? ` (${velocityPct >= 0 ? '+' : ''}${velocityPct}%)` : ''}
+                    </div>
+                  </div>
+                ) : active.rows.length === 0 ? (
+                  <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', margin: '0.25rem 0.25rem' }}>No {active.label.toLowerCase()} items in this window.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                    {active.rows.map(t => (
+                      <TaskRow key={t.id} t={t}
+                        right={active.kind === 'shirt' ? <ShirtBadge size={t.shirt_size} /> : active.kind === 'status' ? <StatusBadge status={t.status} /> : null} />
+                    ))}
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+            )}
+          </>
+        )
+      })()}
 
-      {/* Projects progressed */}
+      {/* Projects progressed (no KPI maps to it; shown as its own section) */}
       {data.progressed.length > 0 && (
         <div style={{ marginBottom: '1.25rem' }}>
           <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>📁 Projects Progressed ({data.progressed.length})</h4>
@@ -2828,39 +2961,8 @@ function WeeklyDigest({ siteParam }) {
         </div>
       )}
 
-      {/* New tasks created */}
-      {data.created.length > 0 && (
-        <div style={{ marginBottom: '1.25rem' }}>
-          <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--blue)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>🆕 Created ({data.created.length})</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            {data.created.slice(0, 15).map(t => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 4, fontSize: '0.82rem' }}>
-                <span style={{ color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '0.72rem' }}>#{t.id}</span>
-                <span style={{ flex: 1 }}>{t.title}</span>
-                <StatusBadge status={t.status} />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Ideas */}
-      {data.ideas.length > 0 && (
-        <div>
-          <h4 style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--purple)', textTransform: 'uppercase', marginBottom: '0.5rem' }}>💡 Ideas Added ({data.ideas.length})</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
-            {data.ideas.map(t => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.6rem', background: 'var(--card)', border: '1px solid var(--border)', borderRadius: 4, fontSize: '0.82rem' }}>
-                <span style={{ color: 'var(--text-muted)', fontFamily: 'monospace', fontSize: '0.72rem' }}>#{t.id}</span>
-                <span style={{ flex: 1 }}>{t.title}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {data.completed.length === 0 && data.created.length === 0 && (
-        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No activity this week yet. Get to work! 💪</p>
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No activity this week yet. Get to work! 💪 <span style={{ fontSize: '0.78rem' }}>Tip: click a KPI above to see its rows.</span></p>
       )}
     </div>
   )
